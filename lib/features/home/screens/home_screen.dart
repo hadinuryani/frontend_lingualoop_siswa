@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/state/app_session_store.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/helpers.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../routes/app_routes.dart';
 import '../../../services/local_notification_service.dart';
@@ -10,11 +11,11 @@ import '../../../widgets/app_error_banner.dart';
 import '../../classes/models/class_models.dart';
 import '../../grades/models/grade_models.dart';
 import '../data/home_preview_data.dart';
+import '../models/home_models.dart';
 import '../widgets/home_continue_card.dart';
 import '../widgets/home_grade_summary_card.dart';
 import '../widgets/home_next_session_card.dart';
 import '../widgets/home_recent_announcements_section.dart';
-import '../widgets/home_today_schedule_card.dart';
 import '../widgets/home_upcoming_tasks_section.dart';
 import '../widgets/home_welcome_banner.dart';
 
@@ -82,21 +83,28 @@ class _HomeScreenState extends State<HomeScreen> {
       _errorMessage = null;
     });
     try {
-      final StudentDashboardData data = await _service.fetchDashboard();
-      StudentGradesData? grades;
-      try {
-        grades = await _service.fetchGrades();
-      } catch (_) {
-        // Biarkan ringkasan nilai null jika belum ada data nilai.
-      }
-      List<StudentClassItem> classes = _enrolledClasses;
-      try {
-        final StudentClassesData clsData = await _service.fetchClasses();
-        classes = clsData.items;
-      } catch (_) {
-        // Opsional untuk resolve navigasi detail kelas.
-      }
+      final Future<StudentDashboardData> dashboardFuture =
+          _service.fetchDashboard();
+      final Future<StudentGradesData?> gradesFuture = _service
+          .fetchGrades()
+          .then<StudentGradesData?>((StudentGradesData g) => g)
+          .catchError((_) => null);
+      final Future<List<StudentClassItem>> classesFuture = _service
+          .fetchClasses()
+          .then<List<StudentClassItem>>((StudentClassesData c) => c.items)
+          .catchError((_) => _enrolledClasses);
+
+      final List<dynamic> results = await Future.wait<dynamic>(<Future<dynamic>>[
+        dashboardFuture,
+        gradesFuture,
+        classesFuture,
+      ]);
       if (!mounted) return;
+
+      final StudentDashboardData data = results[0] as StudentDashboardData;
+      final StudentGradesData? grades = results[1] as StudentGradesData?;
+      final List<StudentClassItem> classes =
+          results[2] as List<StudentClassItem>;
 
       SubjectGradeSummary? lowest;
       if (grades != null && grades.subjects.isNotEmpty) {
@@ -143,18 +151,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openTaskDetail(HomeTaskItem task) {
-    final String subType = task.submissionType.toUpperCase();
-    final String typeLower = task.typeLabel.toLowerCase();
-    final String questionType;
-    if (subType == 'QUIZ' ||
-        typeLower.contains('quiz') ||
-        typeLower.contains('kuis')) {
-      questionType = 'Pilihan Ganda';
-    } else if (subType == 'FILE') {
-      questionType = 'Upload File';
-    } else {
-      questionType = 'Essay & Upload';
-    }
+    final String questionType = AppHelpers.questionTypeLabel(
+      submissionType: task.submissionType,
+      typeLabel: task.typeLabel,
+    );
     Navigator.pushNamed(
       context,
       AppRoutes.assignmentQuiz,
@@ -218,8 +218,6 @@ class _HomeScreenState extends State<HomeScreen> {
         HomeWelcomeBanner(
           studentName: _studentName,
           pendingTasksCount: _tasks.length,
-          onClassesTap: widget.onGoToClasses,
-          onScheduleTap: widget.onGoToSchedule,
         ),
         if (_isLoading) ...<Widget>[
           const SizedBox(height: 10),

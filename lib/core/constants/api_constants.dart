@@ -15,8 +15,6 @@ class ApiConstants {
   static const String studentDashboard = '/student-portal/dashboard';
   static const String studentSchedules = '/student-portal/schedules';
   static const String studentClasses = '/student-portal/classes';
-  static String studentClassDetail(String subjectClassId) =>
-      '/student-portal/classes/$subjectClassId';
   static String studentClassMembers(String subjectClassId) =>
       '/student-portal/classes/$subjectClassId/members';
   static const String studentGrades = '/student-portal/grades';

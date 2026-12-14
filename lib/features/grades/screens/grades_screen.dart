@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/helpers.dart';
 import '../../../routes/app_routes.dart';
 import '../../../services/student_portal_service.dart';
 import '../../../widgets/app_card.dart';
@@ -79,15 +80,6 @@ class _GradesScreenState extends State<GradesScreen> {
     }
   }
 
-  String _derivePredicate(double score) {
-    if (score >= 90) return 'A';
-    if (score >= 83) return 'B+';
-    if (score >= 75) return 'B';
-    if (score >= 65) return 'C+';
-    if (score > 0) return 'C';
-    return '-';
-  }
-
   @override
   void dispose() {
     _searchController.dispose();
@@ -157,7 +149,7 @@ class _GradesScreenState extends State<GradesScreen> {
             _apiPredicate!.trim().isNotEmpty &&
             _apiPredicate!.trim() != '-')
         ? _apiPredicate!.trim()
-        : _derivePredicate(overallAverage);
+        : AppHelpers.derivePredicate(overallAverage);
 
     final List<SubjectGradeSummary> filtered = _filteredGrades;
 

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../widgets/app_card.dart';
+import '../../../widgets/user_avatar.dart';
 
 class HomeAnnouncementItem {
   final String id;
@@ -56,10 +57,6 @@ class HomeRecentAnnouncementsSection extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         ...announcements.map((HomeAnnouncementItem ann) {
-          final String initial = ann.teacherName.trim().isNotEmpty
-              ? ann.teacherName.trim()[0].toUpperCase()
-              : 'G';
-
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: AppCard(
@@ -72,24 +69,14 @@ class HomeRecentAnnouncementsSection extends StatelessWidget {
                 children: <Widget>[
                   Row(
                     children: <Widget>[
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.primary.withValues(alpha: 0.14),
-                          border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.28),
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          initial,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primary,
-                          ),
+                      UserAvatar(
+                        name: ann.teacherName,
+                        size: 36,
+                        fontSize: 13,
+                        initialFallback: 'G',
+                        textColor: AppColors.primary,
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.28),
                         ),
                       ),
                       const SizedBox(width: 10),

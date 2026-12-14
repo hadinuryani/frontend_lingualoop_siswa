@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../core/constants/api_constants.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/utils/helpers.dart';
 import '../../../widgets/app_card.dart';
+import '../../../widgets/user_avatar.dart';
 import '../models/class_models.dart';
 
 /// Tab Orang pada Detail Kelas, padanan `PeopleTab.jsx` di web React.
@@ -134,9 +133,10 @@ class _ClassPeopleTabState extends State<ClassPeopleTab> {
                       ),
                       child: Row(
                         children: <Widget>[
-                          _MemberAvatar(
+                          UserAvatar(
                             name: t.fullName,
                             photoUrl: t.photo,
+                            size: 40,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -278,9 +278,10 @@ class _ClassPeopleTabState extends State<ClassPeopleTab> {
                     ),
                     child: Row(
                       children: <Widget>[
-                        _MemberAvatar(
+                        UserAvatar(
                           name: s.fullName,
                           photoUrl: s.photo,
+                          size: 40,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -370,7 +371,7 @@ class _ClassPeopleTabState extends State<ClassPeopleTab> {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    _MemberAvatar(
+                    UserAvatar(
                       name: teacher.fullName,
                       photoUrl: teacher.photo,
                       size: 52,
@@ -478,53 +479,6 @@ class _TeacherInfoRow extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _MemberAvatar extends StatelessWidget {
-  final String name;
-  final String? photoUrl;
-  final double size;
-
-  const _MemberAvatar({
-    required this.name,
-    this.photoUrl,
-    this.size = 40,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final String? resolvedUrl =
-        AppHelpers.resolveMediaUrl(photoUrl, ApiConstants.baseUrl);
-    final Widget fallback = Text(
-      AppHelpers.initialFromName(name),
-      style: TextStyle(
-        fontSize: size * 0.35,
-        fontWeight: FontWeight.w800,
-        color: AppColors.primaryStrong,
-      ),
-    );
-
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.primary.withValues(alpha: 0.14),
-      ),
-      child: resolvedUrl != null
-          ? ClipOval(
-              child: Image.network(
-                resolvedUrl,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Center(child: fallback),
-              ),
-            )
-          : fallback,
     );
   }
 }

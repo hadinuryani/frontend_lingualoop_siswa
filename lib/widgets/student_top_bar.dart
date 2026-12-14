@@ -1,10 +1,7 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
-import '../core/constants/api_constants.dart';
 import '../core/state/app_session_store.dart';
 import '../core/theme/app_colors.dart';
-import '../core/utils/helpers.dart';
+import 'user_avatar.dart';
 
 /// Top bar siswa identik dengan `StudentTopbar.jsx` di web React:
 /// - Mobile (< 768dp): Logo LinguaLoop + label `LinguaLoop` / `PANEL SISWA` di kiri
@@ -12,7 +9,6 @@ import '../core/utils/helpers.dart';
 /// - Kanan: Lonceng notifikasi, toggle mode terang/gelap, dan avatar profil siswa
 class StudentTopBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
-  final String? subtitle;
   final String studentName;
   final String username;
   final String? avatarUrl;
@@ -20,12 +16,10 @@ class StudentTopBar extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onNotificationTap;
   final VoidCallback? onProfileTap;
   final VoidCallback? onLogoutTap;
-  final VoidCallback? onThemeToggle;
 
   const StudentTopBar({
     super.key,
     required this.title,
-    this.subtitle,
     this.studentName = 'Siswa',
     this.username = 'siswa',
     this.avatarUrl,
@@ -33,17 +27,10 @@ class StudentTopBar extends StatelessWidget implements PreferredSizeWidget {
     this.onNotificationTap,
     this.onProfileTap,
     this.onLogoutTap,
-    this.onThemeToggle,
   });
 
   @override
   Size get preferredSize => const Size.fromHeight(64);
-
-  String get _initialLetter {
-    final String trimmed = studentName.trim();
-    if (trimmed.isEmpty) return 'S';
-    return trimmed[0].toUpperCase();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -175,10 +162,6 @@ class StudentTopBar extends StatelessWidget implements PreferredSizeWidget {
             return _TopbarCircleButton(
               backgroundColor: actionBtnBg,
               onTap: () {
-                if (onThemeToggle != null) {
-                  onThemeToggle!();
-                  return;
-                }
                 final RenderBox? box =
                     btnContext.findRenderObject() as RenderBox?;
                 final Offset? center =
@@ -237,15 +220,13 @@ class StudentTopBar extends StatelessWidget implements PreferredSizeWidget {
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   child: Row(
                     children: <Widget>[
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: avatarBg,
-                        ),
-                        alignment: Alignment.center,
-                        child: _buildAvatarChild(avatarTextColor),
+                      UserAvatar(
+                        name: studentName,
+                        photoUrl: avatarUrl,
+                        size: 36,
+                        fontSize: 13,
+                        backgroundColor: avatarBg,
+                        textColor: avatarTextColor,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -329,59 +310,17 @@ class StudentTopBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ];
             },
-            child: Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: avatarBg,
-              ),
-              alignment: Alignment.center,
-              child: _buildAvatarChild(avatarTextColor),
+            child: UserAvatar(
+              name: studentName,
+              photoUrl: avatarUrl,
+              size: 36,
+              fontSize: 13,
+              backgroundColor: avatarBg,
+              textColor: avatarTextColor,
             ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildAvatarChild(Color avatarTextColor) {
-    final Widget fallback = Text(
-      _initialLetter,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w800,
-        color: avatarTextColor,
-      ),
-    );
-
-    final String? raw = avatarUrl?.trim();
-    if (raw == null || raw.isEmpty) return fallback;
-
-    final String? resolved = AppHelpers.resolveMediaUrl(
-      raw,
-      ApiConstants.baseUrl,
-    );
-    if (resolved != null) {
-      return ClipOval(
-        child: Image.network(
-          resolved,
-          width: 36,
-          height: 36,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => fallback,
-        ),
-      );
-    }
-
-    return ClipOval(
-      child: Image.file(
-        File(raw),
-        width: 36,
-        height: 36,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => fallback,
-      ),
     );
   }
 }

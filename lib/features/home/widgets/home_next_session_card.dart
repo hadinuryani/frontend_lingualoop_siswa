@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../widgets/app_card.dart';
-import 'home_today_schedule_card.dart';
+import '../models/home_models.dart';
 
 /// Kartu "Kelas Berikutnya / Sedang Berlangsung", padanan `NextSessionCard.jsx`.
 class HomeNextSessionCard extends StatelessWidget {

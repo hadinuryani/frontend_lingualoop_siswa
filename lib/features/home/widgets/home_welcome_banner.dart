@@ -1,19 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../core/state/app_session_store.dart';
+import '../../../core/utils/helpers.dart';
 
 /// Welcome Banner Beranda dengan aksen garis abstrak halus tanpa tombol aksi.
 class HomeWelcomeBanner extends StatelessWidget {
   final String studentName;
   final int pendingTasksCount;
-  final VoidCallback? onClassesTap;
-  final VoidCallback? onScheduleTap;
 
   const HomeWelcomeBanner({
     super.key,
     required this.studentName,
     this.pendingTasksCount = 0,
-    this.onClassesTap,
-    this.onScheduleTap,
   });
 
   String _greetingForHour(int hour) {
@@ -21,34 +18,6 @@ class HomeWelcomeBanner extends StatelessWidget {
     if (hour < 15) return 'Selamat siang';
     if (hour < 18) return 'Selamat sore';
     return 'Selamat malam';
-  }
-
-  String _formatIndonesianDate(DateTime dt) {
-    const List<String> days = <String>[
-      'Senin',
-      'Selasa',
-      'Rabu',
-      'Kamis',
-      'Jumat',
-      'Sabtu',
-      'Minggu',
-    ];
-    const List<String> months = <String>[
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-    return '${days[dt.weekday - 1]}, ${dt.day} ${months[dt.month - 1]} ${dt.year}'
-        .toUpperCase();
   }
 
   @override
@@ -103,7 +72,7 @@ class HomeWelcomeBanner extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      _formatIndonesianDate(now),
+                      AppHelpers.formatIndonesianDate(now).toUpperCase(),
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,

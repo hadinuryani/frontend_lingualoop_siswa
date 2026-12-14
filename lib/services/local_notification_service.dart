@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../core/state/app_session_store.dart';
+import '../core/utils/helpers.dart';
 import '../features/classes/models/class_models.dart';
 import '../features/home/widgets/home_upcoming_tasks_section.dart';
 import '../routes/app_routes.dart';
@@ -32,19 +34,6 @@ class DeadlineReminderTask {
   });
 }
 
-/// Status izin dan jumlah pengingat deadline lokal yang sedang terjadwal.
-class LocalNotificationStatus {
-  final bool notificationsEnabled;
-  final bool exactAlarmAllowed;
-  final int pendingCount;
-
-  const LocalNotificationStatus({
-    required this.notificationsEnabled,
-    required this.exactAlarmAllowed,
-    required this.pendingCount,
-  });
-}
-
 /// Service notifikasi lokal OS (Heads-up banner, Notification drawer, & Lock screen)
 /// untuk pengingat otomatis 1 jam sebelum tenggat pengumpulan tugas.
 class LocalNotificationService {
@@ -56,7 +45,6 @@ class LocalNotificationService {
   static const String deadlineChannelName = 'Pengingat Deadline Tugas';
   static const String deadlineChannelDescription =
       'Menampilkan banner pengingat 1 jam sebelum tenggat pengumpulan tugas & kuis.';
-  static const int testNotificationId = 999001;
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -166,45 +154,6 @@ class LocalNotificationService {
     }, false);
   }
 
-  /// Membuka pengaturan izin Exact Alarm Android 14+ bila user ingin jadwal presisi detik.
-  Future<bool> requestExactAlarmPermission() async {
-    if (kIsWeb) return false;
-    await initialize();
-    return _guardPlugin<bool>(() async {
-      final AndroidFlutterLocalNotificationsPlugin? androidPlugin =
-          _plugin.resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
-      return await androidPlugin?.requestExactAlarmsPermission() ?? false;
-    }, false);
-  }
-
-  Future<LocalNotificationStatus> getStatus() async {
-    const LocalNotificationStatus emptyStatus = LocalNotificationStatus(
-      notificationsEnabled: false,
-      exactAlarmAllowed: false,
-      pendingCount: 0,
-    );
-    if (kIsWeb) return emptyStatus;
-    await initialize();
-    if (!_initialized) return emptyStatus;
-    return _guardPlugin<LocalNotificationStatus>(() async {
-      final AndroidFlutterLocalNotificationsPlugin? androidPlugin =
-          _plugin.resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
-      final bool enabled =
-          await androidPlugin?.areNotificationsEnabled() ?? true;
-      final bool exact =
-          await androidPlugin?.canScheduleExactNotifications() ?? false;
-      final List<PendingNotificationRequest> pending =
-          await _plugin.pendingNotificationRequests();
-      return LocalNotificationStatus(
-        notificationsEnabled: enabled,
-        exactAlarmAllowed: exact,
-        pendingCount: pending.length,
-      );
-    }, emptyStatus);
-  }
-
   /// Menyinkronkan pengingat H-1 jam dari daftar tugas Beranda.
   Future<void> syncUpcomingTaskReminders(List<HomeTaskItem> tasks) async {
     await syncTaskDeadlineReminders(
@@ -290,72 +239,14 @@ class LocalNotificationService {
     await _safeCancel(id);
   }
 
-  /// Memicu notifikasi uji coba untuk memverifikasi Heads-up banner, Drawer, dan Lock screen.
-  Future<bool> showTestDeadlineNotification({int delaySeconds = 5}) async {
-    if (kIsWeb) return false;
-    await initialize();
-    if (!_initialized) return false;
-
-    final bool granted = await requestNotificationPermission();
-    if (!granted) {
-      final LocalNotificationStatus status = await getStatus();
-      if (!status.notificationsEnabled) return false;
-    }
-
-    const String sampleSubject = 'Pemrograman Web';
-    const String sampleTitle = 'Kuis Pemahaman Konsep Bab 1';
-    final String notifTitle = _buildDeadlineHeading(sampleSubject);
-    const String sampleBody =
-        '$sampleTitle akan berakhir 1 jam lagi. Segera selesaikan sebelum batas pengumpulan ditutup.';
-    final String payload = jsonEncode(<String, String>{
-      'route': AppRoutes.assignmentQuiz,
-      'id': 'asg-quiz-1',
-      'title': sampleTitle,
-      'typeLabel': 'QUIZ',
-      'deadlineText': 'Kurang dari 1 jam lagi',
-    });
-
-    final NotificationDetails details = _buildNotificationDetails(
-      title: notifTitle,
-      bigBody: sampleBody,
-    );
-
-    return _guardPlugin<bool>(() async {
-      if (delaySeconds <= 0) {
-        await _plugin.show(
-          id: testNotificationId,
-          title: notifTitle,
-          body: sampleBody,
-          notificationDetails: details,
-          payload: payload,
-        );
-      } else {
-        final tz.TZDateTime triggerAt = tz.TZDateTime.now(
-          tz.local,
-        ).add(Duration(seconds: delaySeconds));
-        final AndroidScheduleMode mode = await _resolveScheduleMode();
-        await _plugin.zonedSchedule(
-          id: testNotificationId,
-          title: notifTitle,
-          body: sampleBody,
-          scheduledDate: triggerAt,
-          notificationDetails: details,
-          androidScheduleMode: mode,
-          payload: payload,
-        );
-      }
-      return true;
-    }, false);
-  }
-
   /// Menghasilkan ID integer 31-bit deterministik agar konsisten lintas restart app.
   static int notificationIdForTask(String taskId) {
     int hash = 5381;
     for (final int unit in taskId.codeUnits) {
       hash = ((hash * 33) ^ unit) & 0x7FFFFFFF;
     }
-    if (hash == 0 || hash == testNotificationId) {
-      hash += 1;
+    if (hash == 0) {
+      hash = 1;
     }
     return hash;
   }
@@ -370,7 +261,7 @@ class LocalNotificationService {
       return;
     }
 
-    final DateTime nowUtc = DateTime.now().toUtc();
+    final DateTime nowUtc = AppSessionStore.instance.serverNow.toUtc();
     final DateTime deadlineUtc = task.deadlineAt!.toUtc();
     if (!deadlineUtc.isAfter(nowUtc)) {
       _trackedScheduledIds.remove(notifId);
@@ -544,11 +435,9 @@ class LocalNotificationService {
       if (route != AppRoutes.assignmentQuiz) return;
 
       final String typeLabel = decoded['typeLabel']?.toString() ?? 'TUGAS';
-      final String typeLower = typeLabel.toLowerCase();
-      final String questionType =
-          typeLower.contains('quiz') || typeLower.contains('kuis')
-              ? 'Pilihan Ganda'
-              : 'Essay & Upload';
+      final String questionType = AppHelpers.questionTypeLabel(
+        typeLabel: typeLabel,
+      );
 
       navigator.pushNamed(
         AppRoutes.assignmentQuiz,

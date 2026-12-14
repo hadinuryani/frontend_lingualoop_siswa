@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../core/utils/helpers.dart';
 
 /// Satu komponen nilai tugas, kuis, UTS, atau UAS pada sebuah mata pelajaran.
 class GradeAssessmentItem {
@@ -55,10 +56,5 @@ class SubjectGradeSummary {
 
   bool get isAboveKkm => averageScore >= kkm;
 
-  String get predicate {
-    if (averageScore >= 90) return 'A';
-    if (averageScore >= 80) return 'B';
-    if (averageScore >= 75) return 'C';
-    return 'D';
-  }
+  String get predicate => AppHelpers.derivePredicate(averageScore);
 }

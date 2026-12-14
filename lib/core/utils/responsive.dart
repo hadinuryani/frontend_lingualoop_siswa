@@ -11,9 +11,6 @@ class AppResponsive {
   static double widthOf(BuildContext context) =>
       MediaQuery.sizeOf(context).width;
 
-  static bool isTablet(BuildContext context) =>
-      widthOf(context) >= tabletBreakpoint;
-
   static bool isExpanded(BuildContext context) =>
       widthOf(context) >= expandedBreakpoint;
 

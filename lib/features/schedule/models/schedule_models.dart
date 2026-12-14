@@ -47,10 +47,4 @@ class ScheduleHolidays {
     '2026-12-24': 'Cuti Bersama Hari Raya Natal',
     '2026-12-25': 'Hari Raya Natal',
   };
-
-  static String formatKey(DateTime date) {
-    final mm = date.month.toString().padLeft(2, '0');
-    final dd = date.day.toString().padLeft(2, '0');
-    return '${date.year}-$mm-$dd';
-  }
 }

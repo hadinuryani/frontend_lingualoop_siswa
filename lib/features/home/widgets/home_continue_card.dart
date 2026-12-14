@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../core/state/app_session_store.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../widgets/app_button.dart';
 import '../../../widgets/app_card.dart';
@@ -19,7 +20,7 @@ class HomeContinueCard extends StatelessWidget {
 
   String _formatTimeLeft(DateTime? deadlineAt) {
     if (deadlineAt == null) return '';
-    final Duration diff = deadlineAt.difference(DateTime.now());
+    final Duration diff = deadlineAt.difference(AppSessionStore.instance.serverNow);
     if (diff.isNegative) return 'Tenggat terlewat';
     final int mins = diff.inMinutes;
     final int days = mins ~/ 1440;

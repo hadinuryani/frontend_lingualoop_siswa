@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../core/state/app_session_store.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/helpers.dart';
 import '../models/schedule_models.dart';
 
 enum _DateStatusType { empty, weekend, holiday, schedule }
@@ -36,28 +38,19 @@ class ScheduleMonthlyCalendarView extends StatelessWidget {
     required this.weeklySchedule,
   });
 
-  static const List<String> _monthNames = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-  ];
+  String _dayNameID(DateTime date) => AppHelpers.indonesianDayName(date);
 
-  static const List<String> _dayNamesFull = [
-    'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'
-  ];
-
-  String _dayNameID(DateTime date) => _dayNamesFull[date.weekday - 1];
-
-  String _formatMonthYear(DateTime date) => '${_monthNames[date.month - 1]} ${date.year}';
+  String _formatMonthYear(DateTime date) => AppHelpers.formatMonthYear(date);
 
   String _formatFullDate(DateTime date) =>
-      '${_dayNameID(date)}, ${date.day} ${_monthNames[date.month - 1]}';
+      AppHelpers.formatIndonesianDate(date, includeYear: false);
 
   _DateStatus _getDateStatus(DateTime date) {
     if (date.weekday == DateTime.saturday || date.weekday == DateTime.sunday) {
       return const _DateStatus(type: _DateStatusType.weekend, label: 'Libur Akhir Pekan');
     }
 
-    final holidayName = ScheduleHolidays.byDate[ScheduleHolidays.formatKey(date)];
+    final holidayName = ScheduleHolidays.byDate[AppHelpers.toIsoDate(date)];
     if (holidayName != null) {
       return _DateStatus(type: _DateStatusType.holiday, label: holidayName);
     }
@@ -98,7 +91,7 @@ class ScheduleMonthlyCalendarView extends StatelessWidget {
     final titleColor = isDark ? AppColors.darkText : const Color(0xFF1E293B);
     final mutedColor = isDark ? AppColors.darkBodyText : AppColors.lightBodyText;
 
-    final now = DateTime.now();
+    final now = AppSessionStore.instance.serverNow;
     final cells = _buildCalendarCells();
     final selectedStatus = _getDateStatus(selectedDate);
 
@@ -181,7 +174,7 @@ class ScheduleMonthlyCalendarView extends StatelessWidget {
 
               // Header Hari (SEN - MIN)
               Row(
-                children: _dayNamesFull.map((d) {
+                children: AppHelpers.indonesianWeekdays.map((d) {
                   return Expanded(
                     child: Center(
                       child: Text(
