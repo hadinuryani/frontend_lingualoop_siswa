@@ -2,17 +2,16 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/network/api_client.dart';
 import '../core/state/app_session_store.dart';
-import '../core/theme/app_colors.dart';
 import '../features/attendance/screens/attendance_screen.dart';
 import '../features/auth/screens/profile_screen.dart';
 import '../features/classes/screens/classes_screen.dart';
 import '../features/home/screens/home_screen.dart';
 import '../features/schedule/screens/schedule_screen.dart';
 import '../routes/app_routes.dart';
-import '../services/auth_service.dart';
 import '../services/local_notification_service.dart';
 import '../services/notification_service.dart';
 import '../services/student_portal_service.dart';
+import 'app_confirm_dialog.dart';
 import 'student_bottom_nav.dart';
 import 'student_top_bar.dart';
 
@@ -102,7 +101,7 @@ class _StudentMainShellState extends State<StudentMainShell> {
       showAppBar: false,
       onGoToSchedule: () => _selectTab(3),
       onGoToClasses: () => _selectTab(1),
-      onGoToGrades: () => _selectTab(1),
+      onGoToGrades: () => Navigator.pushNamed(context, AppRoutes.grades),
     ),
     const ClassesScreen(showAppBar: false),
     const AttendanceScreen(showAppBar: false),
@@ -131,47 +130,7 @@ class _StudentMainShellState extends State<StudentMainShell> {
     return false;
   }
 
-  Future<void> _confirmLogout() async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text(
-            'Konfirmasi Keluar',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          content: const Text(
-            'Apakah kamu yakin ingin keluar dari sesi LinguaLoop ini?',
-            style: TextStyle(fontSize: 13),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-              child: const Text('Ya, Keluar'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true && mounted) {
-      await AuthService().logout();
-      if (!mounted) return;
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        AppRoutes.login,
-        (_) => false,
-      );
-    }
-  }
+  Future<void> _confirmLogout() => showLogoutConfirmDialog(context);
 
   @override
   Widget build(BuildContext context) {

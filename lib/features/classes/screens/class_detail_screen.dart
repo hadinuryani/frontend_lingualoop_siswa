@@ -1,7 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/state/app_session_store.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/helpers.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../routes/app_routes.dart';
 import '../../../services/attendance_service.dart';
@@ -67,6 +70,19 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
           args.initialTabIndex.clamp(0, _tabLabels.length - 1);
     } else if (args is StudentClassItem) {
       _activeClass = args;
+    } else if (ApiClient.instance.isAuthenticated) {
+      _activeClass = const StudentClassItem(
+        id: '',
+        subjectName: 'Memuat Kelas...',
+        subjectCode: '',
+        teacherName: '-',
+        major: '-',
+        scheduleDay: '-',
+        scheduleTime: '-',
+        room: '-',
+        accentColor: AppColors.primaryStrong,
+        icon: Icons.class_outlined,
+      );
     } else {
       _activeClass = ClassPreviewData.fallbackClass;
     }
@@ -75,14 +91,8 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
       _materials = <ClassMaterialItem>[];
       _assignments = <ClassAssignmentItem>[];
       _attendanceMeetings = <ClassMeetingAttendanceItem>[];
-      _members = ClassMembersData(
-        teachers: <ClassMemberItem>[
-          ClassMemberItem(
-            id: 'teacher-main',
-            fullName: _activeClass.teacherName,
-            roleLabel: 'Guru Pengampu',
-          ),
-        ],
+      _members = const ClassMembersData(
+        teachers: <ClassMemberItem>[],
         students: <ClassMemberItem>[],
       );
       _loadRemoteClassDetail();
@@ -114,28 +124,34 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
     }
   }
 
-  Future<StudentClassItem> _resolveActiveClassIfNeeded() async {
+  Future<StudentClassItem?> _resolveActiveClassIfNeeded() async {
     final bool needsHydration = _activeClass.classId.isEmpty ||
         _activeClass.teacherName.trim().isEmpty ||
         _activeClass.teacherName == 'Guru Mapel' ||
+        _activeClass.teacherName == '-' ||
         _activeClass.room == 'Kelas' ||
-        _activeClass.room == 'Ruang Kelas';
+        _activeClass.room == 'Ruang Kelas' ||
+        _activeClass.room == '-';
     if (!needsHydration) return _activeClass;
 
     final StudentClassesData classesData = await _portalService.fetchClasses();
     for (final StudentClassItem item in classesData.items) {
       if ((_activeClass.id.isNotEmpty &&
               (item.id == _activeClass.id ||
-                  item.subjectId == _activeClass.id)) ||
+                  item.subjectId == _activeClass.id ||
+                  item.classId == _activeClass.id)) ||
+          (_activeClass.classId.isNotEmpty &&
+              item.classId == _activeClass.classId) ||
           (_activeClass.subjectId.isNotEmpty &&
               item.subjectId == _activeClass.subjectId) ||
           (_activeClass.subjectName.isNotEmpty &&
+              _activeClass.subjectName != 'Memuat Kelas...' &&
               item.subjectName.toLowerCase() ==
                   _activeClass.subjectName.toLowerCase())) {
         return item;
       }
     }
-    return classesData.items.isNotEmpty ? classesData.items.first : _activeClass;
+    return _activeClass.classId.isNotEmpty ? _activeClass : null;
   }
 
   Future<void> _loadRemoteClassDetail() async {
@@ -146,10 +162,13 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
     });
 
     try {
-      final StudentClassItem resolved = await _resolveActiveClassIfNeeded();
-      if (resolved.classId.isEmpty) {
+      final StudentClassItem? resolved = await _resolveActiveClassIfNeeded();
+      if (resolved == null || resolved.classId.isEmpty) {
         if (mounted) {
-          setState(() => _isLoadingRemote = false);
+          setState(() {
+            _isLoadingRemote = false;
+            _errorMessage = 'Data kelas tidak ditemukan untuk akun ini.';
+          });
         }
         return;
       }
@@ -167,19 +186,9 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
           classId: resolved.classId,
           subjectId: resolved.subjectId.isEmpty ? null : resolved.subjectId,
         ),
-        _portalService.fetchGrades().catchError(
-              (_) => const StudentGradesData(
-                academicYear: '-',
-                semester: '-',
-                kkm: 75,
-                overallAverage: 0,
-                predicate: '-',
-                passedCount: 0,
-                tugasOverall: 0,
-                utsOverall: 0,
-                subjects: <SubjectGradeSummary>[],
-              ),
-            ),
+        _portalService
+            .fetchGrades()
+            .catchError((_) => StudentGradesData.empty),
         _portalService.fetchClassMembers(
           classId: resolved.classId,
           subjectClassId: resolved.id,
@@ -247,6 +256,13 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
     final String? previousOptionId = target.userVotedOptionId;
     if (previousOptionId == optionId) return;
 
+    if (ApiClient.instance.isAuthenticated &&
+        (target.pollId == null || target.pollId!.isEmpty)) {
+      _showSnack('Polling tidak memiliki ID valid dari server.', isError: true);
+      return;
+    }
+
+    final ClassAnnouncementItem previousSnapshot = _announcements[idx];
     final List<ClassPollOption> updatedOptions = target.pollOptions.map((o) {
       int votes = o.votes;
       if (o.id == previousOptionId && votes > 0) {
@@ -273,9 +289,7 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
       );
     });
 
-    if (ApiClient.instance.isAuthenticated &&
-        target.pollId != null &&
-        target.pollId!.isNotEmpty) {
+    if (ApiClient.instance.isAuthenticated) {
       try {
         await _portalService.votePoll(
           pollId: target.pollId!,
@@ -283,9 +297,11 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
         );
       } on ApiException catch (e) {
         if (!mounted) return;
+        setState(() => _announcements[idx] = previousSnapshot);
         _showSnack(e.message, isError: true);
       } catch (_) {
         if (!mounted) return;
+        setState(() => _announcements[idx] = previousSnapshot);
         _showSnack('Gagal mengirim suara polling.', isError: true);
       }
     }
@@ -299,6 +315,7 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
         _announcements.indexWhere((ClassAnnouncementItem a) => a.id == target.id);
     if (idx < 0) return;
 
+    final ClassAnnouncementItem previousSnapshot = _announcements[idx];
     final List<ClassCommentItem> updatedComments = <ClassCommentItem>[
       ...target.comments,
       ClassCommentItem(
@@ -331,9 +348,11 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
         );
       } on ApiException catch (e) {
         if (!mounted) return;
+        setState(() => _announcements[idx] = previousSnapshot);
         _showSnack(e.message, isError: true);
       } catch (_) {
         if (!mounted) return;
+        setState(() => _announcements[idx] = previousSnapshot);
         _showSnack('Gagal mengirim komentar.', isError: true);
       }
     }
@@ -348,9 +367,18 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
     _showSnack('Pengajuan izin berhasil dikirim.');
   }
 
-  void _showAttachmentFeedback(ClassAttachment att) {
-    final String actionWord = att.type == 'link' ? 'Membuka tautan' : 'Mengunduh';
-    _showSnack('$actionWord: ${att.name}');
+  Future<void> _showAttachmentFeedback(ClassAttachment att) async {
+    final String? resolved = AppHelpers.resolveMediaUrl(
+      att.url.isNotEmpty ? att.url : (att.sizeOrUrl.startsWith('http') || att.sizeOrUrl.startsWith('/') ? att.sizeOrUrl : null),
+      ApiConstants.baseUrl,
+    );
+    if (resolved != null && resolved.isNotEmpty) {
+      await Clipboard.setData(ClipboardData(text: resolved));
+      if (!mounted) return;
+      _showSnack('Tautan lampiran disalin: ${att.name}');
+      return;
+    }
+    _showSnack('Tautan lampiran belum tersedia untuk ${att.name}.');
   }
 
   void _showSnack(String message, {bool isError = false}) {
@@ -360,14 +388,6 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
         backgroundColor: isError ? AppColors.danger : null,
       ),
     );
-  }
-
-  String _monogram(String code) {
-    final String clean = code.split('-').first.trim();
-    if (clean.isEmpty) return 'MP';
-    return clean.length > 4
-        ? clean.substring(0, 4).toUpperCase()
-        : clean.toUpperCase();
   }
 
   @override
@@ -441,7 +461,7 @@ class _ClassDetailScreenState extends State<ClassDetailScreen> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            _monogram(_activeClass.subjectCode),
+                            AppHelpers.subjectMonogram(_activeClass.subjectCode),
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w900,

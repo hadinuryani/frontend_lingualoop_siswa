@@ -1,219 +1,19 @@
-import 'package:material_ui/material_ui.dart';
 import '../core/constants/api_constants.dart';
 import '../core/network/api_client.dart';
 import '../core/state/app_session_store.dart';
 import '../core/theme/app_colors.dart';
+import '../core/theme/subject_visuals.dart';
+import '../core/utils/helpers.dart';
 import '../core/utils/json_helpers.dart';
 import '../features/classes/models/class_models.dart';
 import '../features/grades/models/grade_models.dart';
+import '../features/home/models/home_models.dart';
 import '../features/home/widgets/home_recent_announcements_section.dart';
-import '../features/home/widgets/home_today_schedule_card.dart';
 import '../features/home/widgets/home_upcoming_tasks_section.dart';
 import '../features/schedule/models/schedule_models.dart';
+import '../models/student_portal_models.dart';
 
-class StudentDashboardData {
-  final String studentName;
-  final String className;
-  final String academicYear;
-  final String semester;
-  final DateTime? serverTime;
-  final int totalSubjects;
-  final int pendingTasks;
-  final int attendanceRate;
-  final List<HomeScheduleItem> todaySchedule;
-  final List<HomeTaskItem> upcomingTasks;
-  final List<HomeAnnouncementItem> recentAnnouncements;
-
-  const StudentDashboardData({
-    required this.studentName,
-    required this.className,
-    this.academicYear = '',
-    this.semester = '',
-    this.serverTime,
-    required this.totalSubjects,
-    required this.pendingTasks,
-    required this.attendanceRate,
-    required this.todaySchedule,
-    required this.upcomingTasks,
-    required this.recentAnnouncements,
-  });
-}
-
-class StudentScheduleData {
-  final String className;
-  final String academicYear;
-  final String semester;
-  final String todayDay;
-  final DateTime? serverTime;
-  final Map<String, List<ScheduleSlot>> weeklySchedule;
-
-  const StudentScheduleData({
-    required this.className,
-    required this.academicYear,
-    this.semester = '',
-    this.todayDay = '',
-    this.serverTime,
-    required this.weeklySchedule,
-  });
-}
-
-class StudentClassesData {
-  final String className;
-  final String majorName;
-  final List<StudentClassItem> items;
-
-  const StudentClassesData({
-    required this.className,
-    required this.majorName,
-    required this.items,
-  });
-}
-
-class StudentGradesData {
-  final String academicYear;
-  final String semester;
-  final int kkm;
-  final double overallAverage;
-  final String predicate;
-  final int passedCount;
-  final double tugasOverall;
-  final double utsOverall;
-  final List<SubjectGradeSummary> subjects;
-
-  const StudentGradesData({
-    required this.academicYear,
-    required this.semester,
-    required this.kkm,
-    required this.overallAverage,
-    required this.predicate,
-    required this.passedCount,
-    required this.tugasOverall,
-    required this.utsOverall,
-    required this.subjects,
-  });
-}
-
-class ReportCardSubjectData {
-  final String subjectCode;
-  final String subjectName;
-  final int kkm;
-  final double finalScore;
-  final String predicate;
-  final bool isPassing;
-  final String description;
-
-  const ReportCardSubjectData({
-    required this.subjectCode,
-    required this.subjectName,
-    required this.kkm,
-    required this.finalScore,
-    required this.predicate,
-    required this.isPassing,
-    required this.description,
-  });
-}
-
-class StudentReportCardData {
-  final String studentName;
-  final String nis;
-  final String className;
-  final String majorName;
-  final String academicYear;
-  final String semester;
-  final String homeroomTeacher;
-  final String homeroomNote;
-  final double overallAverage;
-  final String overallGrade;
-  final int hadirCount;
-  final int izinCount;
-  final int sakitCount;
-  final int alphaCount;
-  final List<ReportCardSubjectData> subjects;
-
-  const StudentReportCardData({
-    required this.studentName,
-    required this.nis,
-    required this.className,
-    required this.majorName,
-    required this.academicYear,
-    required this.semester,
-    required this.homeroomTeacher,
-    required this.homeroomNote,
-    required this.overallAverage,
-    required this.overallGrade,
-    required this.hadirCount,
-    required this.izinCount,
-    required this.sakitCount,
-    required this.alphaCount,
-    required this.subjects,
-  });
-}
-
-class StudentProfileData {
-  final String id;
-  final String fullName;
-  final String nis;
-  final String username;
-  final String email;
-  final String gender;
-  final String birthPlace;
-  final String birthDate;
-  final String className;
-  final String majorName;
-  final String academicYear;
-  final String semester;
-  final String homeroomTeacher;
-  final String phone;
-  final String addressRegion;
-  final String addressDetail;
-  final String? photo;
-
-  const StudentProfileData({
-    required this.id,
-    required this.fullName,
-    required this.nis,
-    required this.username,
-    required this.email,
-    this.gender = '',
-    this.birthPlace = '',
-    this.birthDate = '',
-    required this.className,
-    required this.majorName,
-    this.academicYear = '',
-    this.semester = '',
-    this.homeroomTeacher = '',
-    required this.phone,
-    required this.addressRegion,
-    required this.addressDetail,
-    this.photo,
-  });
-}
-
-class StudentSubmissionReview {
-  final String id;
-  final String status;
-  final String submittedFileUrl;
-  final String submittedFileName;
-  final double? totalScore;
-  final int maxScore;
-  final String teacherNotes;
-  final Map<String, String> selectedOptions;
-  final Map<String, String> essayAnswers;
-  final Map<String, String> questionFeedbacks;
-
-  const StudentSubmissionReview({
-    required this.id,
-    this.status = 'SUBMITTED',
-    this.submittedFileUrl = '',
-    this.submittedFileName = '',
-    this.totalScore,
-    this.maxScore = 100,
-    this.teacherNotes = '',
-    this.selectedOptions = const <String, String>{},
-    this.essayAnswers = const <String, String>{},
-    this.questionFeedbacks = const <String, String>{},
-  });
-}
+export '../models/student_portal_models.dart';
 
 /// Service portal siswa untuk konsum API backend LinguaLoop.
 class StudentPortalService {
@@ -243,10 +43,6 @@ class StudentPortalService {
     final String academicYear = JsonHelpers.str(data['academicYear']);
     final String semester = JsonHelpers.str(data['semester']);
     AppSessionStore.instance.syncServerTime(rawServerTime);
-    AppSessionStore.instance.updateAcademicContext(
-      academicYear: academicYear,
-      semester: semester,
-    );
 
     final List<HomeTaskItem> tasks =
         JsonHelpers.asList(data['upcomingTasks']).map((Map<String, dynamic> m) {
@@ -315,10 +111,6 @@ class StudentPortalService {
     final String academicYear = JsonHelpers.str(data['academicYear'], fallback: '-');
     final String semester = JsonHelpers.str(data['semester']);
     AppSessionStore.instance.syncServerTime(rawServerTime);
-    AppSessionStore.instance.updateAcademicContext(
-      academicYear: academicYear,
-      semester: semester,
-    );
 
     final Map<String, List<ScheduleSlot>> weekly =
         <String, List<ScheduleSlot>>{};
@@ -366,13 +158,6 @@ class StudentPortalService {
     );
   }
 
-  Future<StudentClassItem> fetchClassDetail(String subjectClassId) async {
-    final Map<String, dynamic> res =
-        await _client.get(ApiConstants.studentClassDetail(subjectClassId));
-    final Map<String, dynamic> data = JsonHelpers.asMap(res['data']);
-    return _mapSubjectClass(data);
-  }
-
   StudentClassItem _mapSubjectClass(
     Map<String, dynamic> m, {
     int idx = 0,
@@ -397,7 +182,7 @@ class StudentPortalService {
       room: JsonHelpers.str(m['room'], fallback: '-'),
       pendingTasksCount: JsonHelpers.integer(m['activeTasksCount']),
       accentColor: AppColors.primaryStrong,
-      icon: _subjectIcon(idx, subjectName),
+      icon: SubjectVisuals.iconFor(idx, subjectName),
     );
   }
 
@@ -409,19 +194,32 @@ class StudentPortalService {
     final List<Map<String, dynamic>> rawList =
         JsonHelpers.extractDataList(res['data']);
 
+    final List<Future<List<ClassCommentItem>>> commentFutures = rawList
+        .map((Map<String, dynamic> m) {
+      final String id = JsonHelpers.str(m['id']);
+      if (JsonHelpers.integer(m['commentsCount']) > 0) {
+        return fetchAnnouncementComments(id);
+      }
+      return Future<List<ClassCommentItem>>.value(const <ClassCommentItem>[]);
+    }).toList();
+    final List<List<ClassCommentItem>> allComments =
+        await Future.wait<List<ClassCommentItem>>(commentFutures);
+
     final List<ClassAnnouncementItem> result = <ClassAnnouncementItem>[];
-    for (final Map<String, dynamic> m in rawList) {
+    for (int i = 0; i < rawList.length; i++) {
+      final Map<String, dynamic> m = rawList[i];
       final Map<String, dynamic> author = JsonHelpers.asMap(m['author']);
       final Map<String, dynamic> poll = JsonHelpers.asMap(m['poll']);
       final String id = JsonHelpers.str(m['id']);
 
       final List<ClassAttachment> atts =
           JsonHelpers.asList(m['attachments']).map((Map<String, dynamic> a) {
+        final String rawUrl = JsonHelpers.str(a['url']);
         return ClassAttachment(
           type: JsonHelpers.str(a['type'], fallback: 'pdf'),
           name: JsonHelpers.str(a['name']),
-          sizeOrUrl:
-              JsonHelpers.str(a['size'], fallback: JsonHelpers.str(a['url'])),
+          sizeOrUrl: JsonHelpers.str(a['size'], fallback: rawUrl),
+          url: rawUrl,
         );
       }).toList();
 
@@ -433,11 +231,6 @@ class StudentPortalService {
           votes: JsonHelpers.integer(o['votes']),
         );
       }).toList();
-
-      List<ClassCommentItem> comments = <ClassCommentItem>[];
-      if (JsonHelpers.integer(m['commentsCount']) > 0) {
-        comments = await fetchAnnouncementComments(id);
-      }
 
       result.add(
         ClassAnnouncementItem(
@@ -451,7 +244,7 @@ class StudentPortalService {
               poll.isNotEmpty ? JsonHelpers.str(poll['question']) : null,
           pollOptions: opts,
           userVotedOptionId: poll['userVotedOptionId']?.toString(),
-          comments: comments,
+          comments: allComments[i],
         ),
       );
     }
@@ -502,11 +295,12 @@ class StudentPortalService {
       final Map<String, dynamic> author = JsonHelpers.asMap(m['author']);
       final List<ClassAttachment> atts =
           JsonHelpers.asList(m['attachments']).map((Map<String, dynamic> a) {
+        final String rawUrl = JsonHelpers.str(a['url']);
         return ClassAttachment(
           type: JsonHelpers.str(a['type'], fallback: 'pdf'),
           name: JsonHelpers.str(a['name']),
-          sizeOrUrl:
-              JsonHelpers.str(a['size'], fallback: JsonHelpers.str(a['url'])),
+          sizeOrUrl: JsonHelpers.str(a['size'], fallback: rawUrl),
+          url: rawUrl,
         );
       }).toList();
 
@@ -537,9 +331,7 @@ class StudentPortalService {
         id: JsonHelpers.str(m['id']),
         title: JsonHelpers.str(m['title']),
         typeLabel: JsonHelpers.str(m['type'], fallback: 'TUGAS'),
-        questionTypeLabel: subType == 'QUIZ'
-            ? 'Pilihan Ganda'
-            : (subType == 'BOTH' ? 'Essay & Upload' : 'Upload File'),
+        questionTypeLabel: AppHelpers.questionTypeLabel(submissionType: subType),
         status: status,
         deadlineText:
             JsonHelpers.str(m['deadlineStr'], fallback: 'Tanpa Tenggat'),
@@ -592,14 +384,6 @@ class StudentPortalService {
     );
   }
 
-  Future<List<ClassAssignmentQuestion>> fetchAssignmentQuestions(
-    String assignmentId,
-  ) async {
-    final ClassAssignmentDetail detail =
-        await fetchAssignmentDetail(assignmentId);
-    return detail.questions;
-  }
-
   Future<StudentSubmissionReview?> fetchMyAssignmentSubmission(
     String assignmentId, {
     String? myStudentId,
@@ -611,14 +395,20 @@ class StudentPortalService {
     if (rows.isEmpty) return null;
 
     Map<String, dynamic>? mine;
-    for (final Map<String, dynamic> r in rows) {
-      final String sid = JsonHelpers.str(r['studentId']);
-      if (myStudentId != null && myStudentId.isNotEmpty && sid == myStudentId) {
-        mine = r;
-        break;
+    if (myStudentId != null && myStudentId.isNotEmpty) {
+      for (final Map<String, dynamic> r in rows) {
+        final String sid = JsonHelpers.str(r['studentId']);
+        if (sid == myStudentId) {
+          mine = r;
+          break;
+        }
       }
+      if (mine == null) return null;
+    } else if (rows.length == 1) {
+      mine = rows.first;
+    } else {
+      return null;
     }
-    mine ??= rows.first;
 
     final Map<String, String> selected = <String, String>{};
     final Map<String, String> essays = <String, String>{};
@@ -860,7 +650,7 @@ class StudentPortalService {
         utsScore: JsonHelpers.nullableDecimal(m['utsScore']),
         uasScore: JsonHelpers.nullableDecimal(m['uasScore']),
         accentColor: AppColors.primaryStrong,
-        icon: _subjectIcon(idx, JsonHelpers.str(m['subjectName'])),
+        icon: SubjectVisuals.iconFor(idx, JsonHelpers.str(m['subjectName'])),
         assessments: items,
       );
     }).toList();
@@ -959,10 +749,6 @@ class StudentPortalService {
   StudentProfileData _mapProfile(Map<String, dynamic> data) {
     final String academicYear = JsonHelpers.str(data['academic_year']);
     final String semester = JsonHelpers.str(data['semester']);
-    AppSessionStore.instance.updateAcademicContext(
-      academicYear: academicYear,
-      semester: semester,
-    );
     return StudentProfileData(
       id: JsonHelpers.str(data['id']),
       fullName: JsonHelpers.str(data['full_name']),
@@ -994,31 +780,5 @@ class StudentPortalService {
       default:
         return 'active';
     }
-  }
-
-  IconData _subjectIcon(int index, String name) {
-    final String lower = name.toLowerCase();
-    if (lower.contains('biologi') || lower.contains('kimia')) {
-      return Icons.biotech_rounded;
-    }
-    if (lower.contains('web') || lower.contains('pemrograman')) {
-      return Icons.code_rounded;
-    }
-    if (lower.contains('basis data') || lower.contains('database')) {
-      return Icons.storage_rounded;
-    }
-    if (lower.contains('inggris') || lower.contains('bahasa')) {
-      return Icons.translate_rounded;
-    }
-    if (lower.contains('matematika')) {
-      return Icons.calculate_outlined;
-    }
-    const List<IconData> fallbacks = <IconData>[
-      Icons.menu_book_rounded,
-      Icons.science_outlined,
-      Icons.terminal_rounded,
-      Icons.auto_stories_outlined,
-    ];
-    return fallbacks[index % fallbacks.length];
   }
 }

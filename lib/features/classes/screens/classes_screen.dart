@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/helpers.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../routes/app_routes.dart';
 import '../../../services/student_portal_service.dart';
@@ -46,14 +47,19 @@ class _ClassesScreenState extends State<ClassesScreen> {
       _errorMessage = null;
     });
     try {
-      final StudentClassesData data = await _service.fetchClasses();
-      StudentGradesData? grades;
-      try {
-        grades = await _service.fetchGrades();
-      } catch (_) {
-        // Biarkan nilai kosong jika gagal fetch nilai.
-      }
+      final Future<StudentClassesData> classesFuture = _service.fetchClasses();
+      final Future<StudentGradesData?> gradesFuture = _service
+          .fetchGrades()
+          .then<StudentGradesData?>((StudentGradesData g) => g)
+          .catchError((_) => null);
+
+      final List<dynamic> results = await Future.wait<dynamic>(<Future<dynamic>>[
+        classesFuture,
+        gradesFuture,
+      ]);
       if (!mounted) return;
+      final StudentClassesData data = results[0] as StudentClassesData;
+      final StudentGradesData? grades = results[1] as StudentGradesData?;
 
       final Map<String, SubjectGradeSummary> gradeBySubject =
           <String, SubjectGradeSummary>{};
@@ -74,6 +80,11 @@ class _ClassesScreenState extends State<ClassesScreen> {
           subjectName: c.subjectName,
           subjectCode: c.subjectCode,
           teacherName: c.teacherName,
+          teacherPhoto: c.teacherPhoto,
+          teacherEmail: c.teacherEmail,
+          teacherPhone: c.teacherPhone,
+          teacherNip: c.teacherNip,
+          homeroomTeacher: c.homeroomTeacher,
           major: c.major,
           scheduleDay: c.scheduleDay,
           scheduleTime: c.scheduleTime,
@@ -115,14 +126,6 @@ class _ClassesScreenState extends State<ClassesScreen> {
           item.teacherName.toLowerCase().contains(q) ||
           item.subjectCode.toLowerCase().contains(q);
     }).toList();
-  }
-
-  String _monogram(String code) {
-    final String clean = code.split('-').first.trim();
-    if (clean.isEmpty) return 'MP';
-    return clean.length > 4
-        ? clean.substring(0, 4).toUpperCase()
-        : clean.toUpperCase();
   }
 
   @override
@@ -384,7 +387,7 @@ class _ClassesScreenState extends State<ClassesScreen> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
-                  _monogram(cls.subjectCode),
+                  AppHelpers.subjectMonogram(cls.subjectCode),
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w900,

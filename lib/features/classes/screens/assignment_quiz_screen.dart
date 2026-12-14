@@ -12,6 +12,7 @@ import '../../../widgets/app_button.dart';
 import '../../../widgets/app_card.dart';
 import '../../../widgets/app_error_banner.dart';
 import '../models/class_models.dart';
+import '../widgets/assignment_quiz_sections.dart';
 
 /// Fitur 4 (Kuis/Tugas): Halaman mengerjakan kuis PG/Essay atau upload file tugas.
 class AssignmentQuizScreen extends StatefulWidget {
@@ -26,6 +27,8 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
   final ImagePicker _imagePicker = ImagePicker();
   final Map<int, int> _selectedPgAnswers = <int, int>{};
   final TextEditingController _essayController = TextEditingController();
+  final Map<String, TextEditingController> _essayControllers =
+      <String, TextEditingController>{};
   String? _attachedFileName;
   String? _uploadedFileUrl;
   bool _isUploadingFile = false;
@@ -75,20 +78,58 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
     },
   ];
 
+  static const ClassAssignmentItem _emptyAuthenticatedAssignment =
+      ClassAssignmentItem(
+    id: '',
+    title: 'Detail Tugas',
+    typeLabel: 'TUGAS',
+    questionTypeLabel: '-',
+    status: 'active',
+    deadlineText: '-',
+    durationMinutes: 0,
+    totalQuestions: 0,
+  );
+
+  bool _isInvalidAuthenticatedAssignment(ClassAssignmentItem item) {
+    return ApiClient.instance.isAuthenticated &&
+        (item.id.trim().isEmpty || item.id == 'asg-1');
+  }
+
+  TextEditingController _essayControllerFor(String questionId) {
+    return _essayControllers.putIfAbsent(
+      questionId,
+      () => TextEditingController(),
+    );
+  }
+
+  bool _isMultipleChoiceQuestion(ClassAssignmentQuestion q) {
+    final String upper = q.type.toUpperCase();
+    return upper == 'MULTIPLE_CHOICE' ||
+        upper == 'TRUE_FALSE' ||
+        (upper.isEmpty && q.options.isNotEmpty);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_initialized) return;
     final Object? args = ModalRoute.of(context)?.settings.arguments;
-    final ClassAssignmentItem item =
-        args is ClassAssignmentItem ? args : _fallbackAssignment;
+    final ClassAssignmentItem item = args is ClassAssignmentItem
+        ? args
+        : (ApiClient.instance.isAuthenticated
+            ? _emptyAuthenticatedAssignment
+            : _fallbackAssignment);
     _isSubmitted = item.status != 'active';
     _remainingSeconds = item.durationMinutes > 0 ? item.durationMinutes * 60 : 0;
 
-    if (ApiClient.instance.isAuthenticated && item.id != 'asg-1') {
+    if (ApiClient.instance.isAuthenticated) {
       _questions = <ClassAssignmentQuestion>[];
       _initialized = true;
-      _loadAssignmentData(item.id);
+      if (_isInvalidAuthenticatedAssignment(item)) {
+        _loadErrorMessage = 'Tugas tidak valid atau ID tugas tidak ditemukan.';
+      } else {
+        _loadAssignmentData(item.id);
+      }
     } else {
       _questions = _samplePgQuestions.asMap().entries.map((entry) {
         final int idx = entry.key;
@@ -113,7 +154,7 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
       _initialized = true;
     }
 
-    if (!_isSubmitted && _remainingSeconds > 0) {
+    if (!_isSubmitted && _remainingSeconds > 0 && _loadErrorMessage == null) {
       _startCountdown();
     }
   }
@@ -177,10 +218,12 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
               if (optIdx >= 0) _selectedPgAnswers[i] = optIdx;
             }
             final String? essayTxt = review.essayAnswers[q.id];
-            if (essayTxt != null &&
-                essayTxt.isNotEmpty &&
-                _essayController.text.isEmpty) {
-              _essayController.text = essayTxt;
+            if (essayTxt != null && essayTxt.isNotEmpty) {
+              final TextEditingController ctrl = _essayControllerFor(q.id);
+              if (ctrl.text.isEmpty) ctrl.text = essayTxt;
+              if (_essayController.text.isEmpty) {
+                _essayController.text = essayTxt;
+              }
             }
           }
         }
@@ -267,10 +310,24 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
   void dispose() {
     _countdownTimer?.cancel();
     _essayController.dispose();
+    for (final TextEditingController c in _essayControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _confirmSubmit(ClassAssignmentItem item) async {
+    if (_isInvalidAuthenticatedAssignment(item)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tugas tidak valid dan tidak dapat dikumpulkan.'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext dialogContext) {
@@ -300,26 +357,43 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      if (ApiClient.instance.isAuthenticated && item.id != 'asg-1') {
+      if (ApiClient.instance.isAuthenticated) {
         final List<Map<String, dynamic>> answers = <Map<String, dynamic>>[];
         final String effectiveSubType =
             (_detail?.submissionType ?? '').toUpperCase();
-        final bool isEssayMode = effectiveSubType == 'FILE' ||
-            effectiveSubType == 'BOTH' ||
-            item.questionTypeLabel.toLowerCase().contains('essay') ||
-            item.questionTypeLabel.toLowerCase().contains('upload');
+        final bool isBothMode = effectiveSubType == 'BOTH';
+        final bool isFileOnly = effectiveSubType == 'FILE' ||
+            (effectiveSubType.isEmpty &&
+                item.questionTypeLabel.toLowerCase().contains('upload'));
+        final bool hasExplicitEssayQuestions =
+            _questions.any((ClassAssignmentQuestion q) => !_isMultipleChoiceQuestion(q));
 
-        if (!isEssayMode) {
-          for (int i = 0; i < _questions.length; i++) {
-            final int? sel = _selectedPgAnswers[i];
-            if (sel != null && sel < _questions[i].options.length) {
+        for (int i = 0; i < _questions.length; i++) {
+          final ClassAssignmentQuestion q = _questions[i];
+          if (_isMultipleChoiceQuestion(q)) {
+            if (!isFileOnly || isBothMode) {
+              final int? sel = _selectedPgAnswers[i];
+              if (sel != null && sel < q.options.length) {
+                answers.add(<String, dynamic>{
+                  'questionId': q.id,
+                  'selectedOption': q.options[sel].key,
+                });
+              }
+            }
+          } else {
+            final String text = _essayControllers[q.id]?.text.trim() ?? '';
+            if (text.isNotEmpty) {
               answers.add(<String, dynamic>{
-                'questionId': _questions[i].id,
-                'selectedOption': _questions[i].options[sel].key,
+                'questionId': q.id,
+                'answerText': text,
               });
             }
           }
-        } else if (_essayController.text.trim().isNotEmpty &&
+        }
+
+        if (!hasExplicitEssayQuestions &&
+            (isFileOnly || isBothMode) &&
+            _essayController.text.trim().isNotEmpty &&
             _questions.isNotEmpty) {
           answers.add(<String, dynamic>{
             'questionId': _questions.first.id,
@@ -350,6 +424,16 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(e.message),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal mengumpulkan jawaban. Silakan coba lagi.'),
+          backgroundColor: AppColors.danger,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -361,8 +445,12 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
   @override
   Widget build(BuildContext context) {
     final Object? args = ModalRoute.of(context)?.settings.arguments;
-    final ClassAssignmentItem item =
-        args is ClassAssignmentItem ? args : _fallbackAssignment;
+    final ClassAssignmentItem item = args is ClassAssignmentItem
+        ? args
+        : (ApiClient.instance.isAuthenticated
+            ? _emptyAuthenticatedAssignment
+            : _fallbackAssignment);
+    final bool isInvalidAuthItem = _isInvalidAuthenticatedAssignment(item);
 
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final Color canvasColor =
@@ -377,11 +465,24 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
 
     final String effectiveSubType =
         (_detail?.submissionType ?? '').toUpperCase();
-    final bool showEssayAndUpload = effectiveSubType == 'FILE' ||
+    final bool showPgQuestions =
+        _questions.any((ClassAssignmentQuestion q) => _isMultipleChoiceQuestion(q));
+    final bool showEssayQuestions =
+        _questions.any((ClassAssignmentQuestion q) => !_isMultipleChoiceQuestion(q));
+    final bool showUploadBox = effectiveSubType == 'FILE' ||
         effectiveSubType == 'BOTH' ||
         (effectiveSubType.isEmpty &&
             (item.questionTypeLabel.toLowerCase().contains('essay') ||
                 item.questionTypeLabel.toLowerCase().contains('upload')));
+    final bool showEssayAndUpload = showUploadBox || showEssayQuestions;
+    final String? teacherAttachmentUrl = AppHelpers.resolveMediaUrl(
+      _detail?.attachmentUrl,
+      ApiConstants.baseUrl,
+    );
+    final String teacherAttachmentName =
+        (_detail?.attachmentName.trim().isNotEmpty ?? false)
+            ? _detail!.attachmentName.trim()
+            : 'Lampiran Tugas';
 
     final String resolvedTitle =
         (_detail?.title.isNotEmpty ?? false) ? _detail!.title : item.title;
@@ -496,385 +597,78 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
           if (_loadErrorMessage != null) ...<Widget>[
             AppErrorBanner(
               message: _loadErrorMessage!,
-              onRetry: () => _loadAssignmentData(item.id),
+              onRetry: isInvalidAuthItem
+                  ? null
+                  : () => _loadAssignmentData(item.id),
             ),
             const SizedBox(height: 12),
           ],
-          AppCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        '${item.typeLabel} • ${item.questionTypeLabel}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: bodyColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _isSubmitted ? 'Sudah Dikumpulkan' : 'Aktif',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primaryStrong,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  resolvedTitle,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: titleColor,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  metaParts.join(' • '),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: bodyColor,
-                  ),
-                ),
-                if ((_detail?.description.trim().isNotEmpty ?? false) &&
-                    !showEssayAndUpload) ...<Widget>[
-                  const SizedBox(height: 8),
-                  Text(
-                    _detail!.description.trim(),
-                    style: TextStyle(fontSize: 13, height: 1.4, color: bodyColor),
-                  ),
-                ],
-                if (_submissionReview != null &&
-                    _submissionReview!.teacherNotes.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'Catatan Guru: ${_submissionReview!.teacherNotes}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: titleColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          AssignmentHeaderCard(
+            item: item,
+            resolvedTitle: resolvedTitle,
+            metaParts: metaParts,
+            description: _detail?.description,
+            showDescription: !showEssayAndUpload || showEssayQuestions,
+            isSubmitted: _isSubmitted,
+            teacherAttachmentUrl: teacherAttachmentUrl,
+            teacherAttachmentName: teacherAttachmentName,
+            teacherNotes: _submissionReview?.teacherNotes,
           ),
           const SizedBox(height: 16),
-          if (!showEssayAndUpload) ...<Widget>[
-            if (_questions.isEmpty && !_isLoadingRemote)
-              AppCard(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  'Belum ada butir soal pilihan ganda pada tugas ini.',
-                  style: TextStyle(fontSize: 13, color: bodyColor),
-                ),
-              ),
+          if (showPgQuestions)
             ...List<Widget>.generate(_questions.length, (int qIndex) {
               final ClassAssignmentQuestion q = _questions[qIndex];
-              final String questionText = q.text;
-              final List<String> options =
-                  q.options.map((ClassAssignmentOption o) => o.text).toList();
-              final int? selectedOption = _selectedPgAnswers[qIndex];
-              final String? resolvedImg = AppHelpers.resolveMediaUrl(
-                q.imageUrl,
-                ApiConstants.baseUrl,
-              );
-
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: AppCard(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Text(
-                            'Soal ${qIndex + 1}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primaryStrong,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '${q.points} poin',
-                            style: TextStyle(fontSize: 12, color: bodyColor),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        questionText,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          height: 1.45,
-                          color: titleColor,
-                        ),
-                      ),
-                      if (resolvedImg != null) ...<Widget>[
-                        const SizedBox(height: 10),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.network(
-                            resolvedImg,
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      ...List<Widget>.generate(options.length, (int optIdx) {
-                        final bool isSelected = selectedOption == optIdx;
-                        final String optionPrefix = q.options[optIdx].key.isNotEmpty
-                            ? q.options[optIdx].key
-                            : String.fromCharCode(65 + optIdx);
-
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: _isSubmitted
-                                ? null
-                                : () => setState(
-                                    () => _selectedPgAnswers[qIndex] = optIdx,
-                                  ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 11,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppColors.primary.withValues(alpha: 0.12)
-                                    : (isDark
-                                        ? AppColors.darkSurface
-                                        : AppColors.lightSurfaceMuted),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : borderColor,
-                                  width: isSelected ? 1.5 : 1,
-                                ),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: <Widget>[
-                                  Container(
-                                    width: 24,
-                                    height: 24,
-                                    decoration: BoxDecoration(
-                                      color: isSelected
-                                          ? AppColors.primary
-                                          : Colors.transparent,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: isSelected
-                                            ? AppColors.primary
-                                            : bodyColor,
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      optionPrefix,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: isSelected
-                                            ? Colors.white
-                                            : titleColor,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      options[optIdx],
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        height: 1.35,
-                                        fontWeight: isSelected
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                        color: titleColor,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                    ],
-                  ),
-                ),
+              if (!_isMultipleChoiceQuestion(q)) {
+                return const SizedBox.shrink();
+              }
+              return AssignmentMcqQuestionCard(
+                questionNumber: qIndex + 1,
+                question: q,
+                selectedOptionIndex: _selectedPgAnswers[qIndex],
+                isSubmitted: _isSubmitted,
+                onSelectOption: (int optIdx) =>
+                    setState(() => _selectedPgAnswers[qIndex] = optIdx),
               );
             }),
-          ] else ...<Widget>[
+          if (!showPgQuestions &&
+              !showEssayAndUpload &&
+              _questions.isEmpty &&
+              !_isLoadingRemote &&
+              !isInvalidAuthItem)
             AppCard(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Text(
-                    'Instruksi & Pertanyaan Tugas',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryStrong,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    essayPromptText,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      height: 1.45,
-                      color: titleColor,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _essayController,
-                    enabled: !_isSubmitted,
-                    maxLines: 5,
-                    style: TextStyle(fontSize: 14, color: titleColor),
-                    decoration: InputDecoration(
-                      hintText: 'Tuliskan ringkasan jawabanmu di sini...',
-                      hintStyle: TextStyle(fontSize: 13, color: bodyColor),
-                      filled: true,
-                      fillColor: isDark
-                          ? AppColors.darkSurface
-                          : AppColors.lightSurfaceMuted,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: borderColor),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: borderColor),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: AppColors.primary,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? AppColors.darkSurface
-                          : AppColors.lightSurfaceMuted,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: _isUploadingFile
-                              ? const Padding(
-                                  padding: EdgeInsets.all(10),
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.primaryStrong,
-                                  ),
-                                )
-                              : const Icon(
-                                  Icons.upload_file_rounded,
-                                  color: AppColors.primaryStrong,
-                                ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Text(
-                                _attachedFileName ?? 'Lampiran Foto Tugas (Opsional)',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: titleColor,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _isUploadingFile
-                                    ? 'Mengunggah lampiran ke server...'
-                                    : (_attachedFileName != null
-                                        ? 'Siap dikirim bersama jawaban'
-                                        : 'Ambil foto atau pilih gambar hasil tugas'),
-                                style: TextStyle(fontSize: 12, color: bodyColor),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (!_isSubmitted)
-                          TextButton(
-                            onPressed: _isUploadingFile
-                                ? null
-                                : () {
-                                    if (_attachedFileName != null) {
-                                      setState(() {
-                                        _attachedFileName = null;
-                                        _uploadedFileUrl = null;
-                                      });
-                                    } else {
-                                      _pickAndUploadAttachment();
-                                    }
-                                  },
-                            child: Text(
-                              _attachedFileName == null ? 'Pilih Foto' : 'Hapus',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primaryStrong,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                'Belum ada butir soal pada tugas ini.',
+                style: TextStyle(fontSize: 13, color: bodyColor),
               ),
             ),
-          ],
+          if (showEssayQuestions)
+            ...List<Widget>.generate(_questions.length, (int qIndex) {
+              final ClassAssignmentQuestion q = _questions[qIndex];
+              if (_isMultipleChoiceQuestion(q)) {
+                return const SizedBox.shrink();
+              }
+              return AssignmentEssayQuestionCard(
+                questionNumber: qIndex + 1,
+                question: q,
+                controller: _essayControllerFor(q.id),
+                isSubmitted: _isSubmitted,
+              );
+            }),
+          if (showUploadBox)
+            AssignmentFileUploadCard(
+              showPromptAndSummary: !showEssayQuestions,
+              promptText: essayPromptText,
+              summaryController: _essayController,
+              isSubmitted: _isSubmitted,
+              isUploadingFile: _isUploadingFile,
+              attachedFileName: _attachedFileName,
+              onPickAttachment: _pickAndUploadAttachment,
+              onClearAttachment: () => setState(() {
+                _attachedFileName = null;
+                _uploadedFileUrl = null;
+              }),
+            ),
           const SizedBox(height: 18),
           AppButton(
             label: _isSubmitted
@@ -884,10 +678,12 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                 ? Icons.check_circle_rounded
                 : Icons.send_rounded,
             isLoading: _isSubmitting,
-            onPressed:
-                (_isSubmitted || _isSubmitting || _isUploadingFile)
-                    ? null
-                    : () => _confirmSubmit(item),
+            onPressed: (_isSubmitted ||
+                    _isSubmitting ||
+                    _isUploadingFile ||
+                    isInvalidAuthItem)
+                ? null
+                : () => _confirmSubmit(item),
           ),
         ],
       ),

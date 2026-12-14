@@ -62,11 +62,13 @@ class ClassAttachment {
   final String type; // 'pdf' | 'ppt' | 'link' | 'image'
   final String name;
   final String sizeOrUrl;
+  final String url;
 
   const ClassAttachment({
     required this.type,
     required this.name,
     required this.sizeOrUrl,
+    this.url = '',
   });
 }
 

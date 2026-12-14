@@ -218,14 +218,37 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     });
     AppSessionStore.instance.setUnreadNotificationsCount(0);
     if (ApiClient.instance.isAuthenticated) {
-      _notificationService.markAllAsRead().catchError((_) {});
+      _notificationService.markAllAsRead().then((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Semua notifikasi ditandai sudah dibaca.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }).catchError((Object e) {
+        if (!mounted) return;
+        _loadNotifications();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is ApiException
+                  ? e.message
+                  : 'Gagal menandai semua notifikasi sebagai dibaca.',
+            ),
+            backgroundColor: AppColors.danger,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      });
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Semua notifikasi ditandai sudah dibaca.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Semua notifikasi ditandai sudah dibaca.'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
   }
 
   void _onTapItem(_NotificationItem item) {
@@ -234,7 +257,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (wasUnread) {
       AppSessionStore.instance.setUnreadNotificationsCount(_unreadCount);
       if (ApiClient.instance.isAuthenticated) {
-        _notificationService.markAsRead(item.id).catchError((_) {});
+        _notificationService.markAsRead(item.id).catchError((Object e) {
+          if (!mounted) return;
+          setState(() => item.isUnread = true);
+          AppSessionStore.instance.setUnreadNotificationsCount(_unreadCount);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                e is ApiException
+                    ? e.message
+                    : 'Gagal memperbarui status notifikasi.',
+              ),
+              backgroundColor: AppColors.danger,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        });
       }
     }
     final String? route = item.targetRoute;
