@@ -1,4 +1,4 @@
-package com.example.frontend_siswa
+package com.lingualoop.siswa
 
 import io.flutter.embedding.android.FlutterActivity
 
