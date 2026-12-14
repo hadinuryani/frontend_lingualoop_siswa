@@ -1,11 +1,20 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend_siswa/core/network/api_client.dart';
 import 'package:frontend_siswa/core/theme/app_theme.dart';
 import 'package:frontend_siswa/main.dart';
+import 'package:frontend_siswa/models/user_model.dart';
 import 'package:frontend_siswa/routes/app_routes.dart';
+import 'package:frontend_siswa/widgets/student_bottom_nav.dart';
 import 'package:frontend_siswa/widgets/student_top_bar.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await ApiClient.instance.clearSession();
+  });
+
   testWidgets('SplashScreen navigates to LoginScreen and validates form', (WidgetTester tester) async {
     await tester.pumpWidget(const LinguaLoopApp());
 
@@ -32,30 +41,38 @@ void main() {
       ),
     );
 
-    expect(find.textContaining('Selamat datang'), findsOneWidget);
-    expect(find.text('TOTAL MAPEL'), findsOneWidget);
-    expect(find.text('Jadwal Hari Ini'), findsAtLeastNWidgets(1));
+    expect(find.textContaining('Selamat '), findsOneWidget);
+    expect(find.text('Lanjutkan'), findsOneWidget);
+    expect(find.text('Mulai mengerjakan'), findsOneWidget);
     expect(find.text('Beranda'), findsAtLeastNWidgets(1));
-    expect(find.text('Kelas'), findsOneWidget);
+    expect(find.text('Kelas'), findsAtLeastNWidgets(1));
+    expect(find.text('Absensi'), findsAtLeastNWidgets(1));
+    expect(find.text('Jadwal'), findsAtLeastNWidgets(1));
+    expect(find.text('Profil'), findsAtLeastNWidgets(1));
 
     await tester.scrollUntilVisible(
-      find.text('Tugas & Ujian Aktif'),
+      find.text('Ringkasan Nilai'),
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Tugas & Ujian Aktif'), findsOneWidget);
+    expect(find.text('Ringkasan Nilai'), findsOneWidget);
 
     // Scroll slightly upward so auto-hide StudentBottomNav reappears cleanly
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 300));
     await tester.pumpAndSettle();
 
-    // Open ProfileScreen from StudentTopBar avatar
+    // Open account dropdown from StudentTopBar avatar, then navigate to ProfileScreen
     await tester.tap(
       find.descendant(
         of: find.byType(StudentTopBar),
         matching: find.text('S'),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(find.text('Profil Saya'), findsOneWidget);
+    expect(find.text('Keluar'), findsOneWidget);
+
+    await tester.tap(find.text('Profil Saya'));
     await tester.pumpAndSettle();
     expect(find.text('Profil Siswa'), findsOneWidget);
     expect(find.text('Profil Belum Lengkap!'), findsOneWidget);
@@ -87,98 +104,88 @@ void main() {
     await tester.pumpAndSettle();
 
     // Switch to Jadwal tab and verify ScheduleScreen
-    await tester.tap(find.text('Jadwal'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(StudentBottomNav),
+        matching: find.text('Jadwal'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Jadwal Mingguan'), findsOneWidget);
     expect(find.text('Kalender Bulanan'), findsOneWidget);
 
-    // Switch to Nilai tab and verify GradesScreen (collapsed by default, expand on tap)
-    await tester.tap(find.text('Nilai'));
+    // Switch to Profil tab and verify embedded ProfileScreen
+    await tester.tap(
+      find.descendant(
+        of: find.byType(StudentBottomNav),
+        matching: find.text('Profil'),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Rata-rata Kumulatif'), findsOneWidget);
-    expect(find.text('Nilai per Mata Pelajaran'), findsOneWidget);
-    expect(find.text('Rincian Penilaian (3)'), findsNothing);
+    expect(find.text('Profil Belum Lengkap!'), findsOneWidget);
 
-    // Verify ReportCardScreen navigation from GradesScreen
-    await tester.tap(find.text('Lihat Rapor'));
+    // Switch to Kelas tab and verify ClassesScreen -> 6-tab ClassDetailScreen
+    await tester.tap(
+      find.descendant(
+        of: find.byType(StudentBottomNav),
+        matching: find.text('Kelas'),
+      ),
+    );
     await tester.pumpAndSettle();
-    expect(find.text('Rapor & Catatan Wali Kelas'), findsOneWidget);
-    expect(find.text('Catatan Wali Kelas'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
-    await tester.pumpAndSettle();
-
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, -150));
-    await tester.pumpAndSettle();
+    expect(find.text('Kelas Saya'), findsAtLeastNWidgets(1));
+    expect(find.text('Pemrograman Web & Perangkat Bergerak'), findsOneWidget);
 
     await tester.tap(find.text('Pemrograman Web & Perangkat Bergerak'));
     await tester.pumpAndSettle();
-    expect(find.text('91.5'), findsOneWidget);
-    expect(find.text('Rincian Penilaian (3)'), findsOneWidget);
+    expect(find.text('Tugas & Ujian'), findsOneWidget);
+    expect(find.text('Pengumuman'), findsOneWidget);
+    expect(find.text('Materi'), findsOneWidget);
+    expect(find.text('Absen'), findsOneWidget);
+    expect(find.text('Nilai'), findsOneWidget);
+    expect(find.text('Orang'), findsOneWidget);
 
-    await tester.tap(find.text('Perlu Perhatian'));
+    // Switch to Nilai tab
+    await tester.tap(find.text('Nilai'));
     await tester.pumpAndSettle();
-    expect(find.text('Matematika Terapan'), findsOneWidget);
-    await tester.tap(find.text('Semua (5)'));
-    await tester.pumpAndSettle();
+    expect(find.text('RATA-RATA KELAS INI'), findsOneWidget);
 
-    // Scroll slightly upward so auto-hide StudentBottomNav reappears
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, 150));
+    // Switch to Orang tab
+    await tester.tap(find.text('Orang'));
     await tester.pumpAndSettle();
+    expect(find.text('Guru'), findsOneWidget);
+    expect(find.text('Siswa'), findsOneWidget);
 
-    // Tap Absensi tab -> immediately opens QR Scanner screen
-    await tester.tap(find.text('Absensi'));
+    // Switch to Absen tab and verify QR Scanner dialogs
+    await tester.tap(find.text('Absen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Riwayat Kehadiran Kelas'), findsOneWidget);
+    expect(find.text('Scan QR Kehadiran'), findsOneWidget);
+
+    await tester.tap(find.text('Scan QR Kehadiran'));
     await tester.pumpAndSettle();
     expect(find.text('Scan QR Absensi'), findsOneWidget);
 
-    // Test out-of-range dialog
     await tester.tap(find.text('Luar Lokasi'));
     await tester.pumpAndSettle();
     expect(find.text('Lokasi di Luar Jangkauan'), findsOneWidget);
     await tester.tap(find.text('Coba Scan Lagi'));
     await tester.pumpAndSettle();
 
-    // Test invalid/inactive QR dialog
     await tester.tap(find.text('QR Nonaktif'));
     await tester.pumpAndSettle();
     expect(find.text('Kelas Tidak Ditemukan'), findsOneWidget);
     await tester.tap(find.text('Scan Ulang QR'));
     await tester.pumpAndSettle();
 
-    // Close scanner to view AttendanceScreen (Riwayat & Izin)
-    await tester.tap(find.text('Lihat Riwayat & Ajukan Izin'));
-    await tester.pumpAndSettle();
-    expect(find.text('Kehadiran Semester'), findsOneWidget);
-    expect(find.text('Riwayat Kehadiran'), findsOneWidget);
-
-    // Reopen scanner from AttendanceScreen and test valid scan redirect to ClassDetailScreen
-    await tester.tap(find.text('Scan QR Absensi'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('QR Valid'));
     await tester.pumpAndSettle();
     expect(find.text('Biologi'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
-    await tester.pumpAndSettle();
 
-    // Switch to Kelas tab and verify ClassesScreen -> ClassDetailScreen
-    await tester.tap(find.text('Kelas'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pemrograman Web & Perangkat Bergerak'), findsOneWidget);
+    // Redirected directly to Absen tab on Biologi ClassDetailScreen
+    expect(find.text('Riwayat Kehadiran Kelas'), findsAtLeastNWidgets(1));
 
-    await tester.tap(find.text('Pemrograman Web & Perangkat Bergerak'));
-    await tester.pumpAndSettle();
-    expect(find.text('Pengumuman'), findsOneWidget);
-    expect(find.text('Materi'), findsOneWidget);
-    expect(find.text('Tugas'), findsOneWidget);
-    expect(find.text('Kehadiran'), findsOneWidget);
-
-    // Switch to Kehadiran tab and verify class attendance history
-    await tester.tap(find.text('Kehadiran'));
-    await tester.pumpAndSettle();
-    expect(find.text('Riwayat Kehadiran Kelas'), findsOneWidget);
-    expect(find.text('Scan QR Kehadiran'), findsOneWidget);
-
-    // Switch to Tugas tab and open AssignmentQuizScreen
-    await tester.tap(find.text('Tugas'));
+    // Switch to Tugas & Ujian tab and open AssignmentQuizScreen
+    await tester.tap(find.text('Tugas & Ujian'));
     await tester.pumpAndSettle();
     expect(find.text('Kuis Pemahaman Konsep Bab 1'), findsOneWidget);
 
@@ -192,5 +199,41 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     expect(find.text('Kumpulkan Jawaban'), findsOneWidget);
+  });
+
+  test('ApiClient persists and restores student session across restarts', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await ApiClient.instance.clearSession();
+    expect(ApiClient.instance.isAuthenticated, isFalse);
+
+    const UserModel user = UserModel(
+      id: 'u-1',
+      email: 'siswa@lingualoop.sch.id',
+      username: 'siswa1',
+      fullName: 'Budi Siswa',
+      role: 'student',
+    );
+    await ApiClient.instance.setSession(token: 'sample-token', user: user);
+    expect(ApiClient.instance.isAuthenticated, isTrue);
+
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('auth_token'), 'sample-token');
+    expect(prefs.getString('auth_user_json'), isNotNull);
+
+    await ApiClient.instance.clearSession();
+    expect(ApiClient.instance.isAuthenticated, isFalse);
+    expect(prefs.getString('auth_token'), isNull);
+
+    await prefs.setString('auth_token', 'restored-token');
+    await prefs.setString(
+      'auth_user_json',
+      '{"id":"u-1","email":"siswa@lingualoop.sch.id","username":"siswa1","full_name":"Budi Siswa","role":"student","is_active":true}',
+    );
+    final bool restored = await ApiClient.instance.restoreSession();
+    expect(restored, isTrue);
+    expect(ApiClient.instance.isAuthenticated, isTrue);
+    expect(ApiClient.instance.currentUser?.fullName, 'Budi Siswa');
+
+    await ApiClient.instance.clearSession();
   });
 }
