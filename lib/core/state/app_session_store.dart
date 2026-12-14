@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/user_model.dart';
 
 /// State sesi aplikasi ringan berbasis [ChangeNotifier] untuk menyinkronkan
@@ -8,12 +9,12 @@ class AppSessionStore extends ChangeNotifier {
 
   static final AppSessionStore instance = AppSessionStore._();
 
+  static const String _prefThemeModeKey = 'app_theme_mode';
+
   UserModel? _user;
   String? _avatarOverride;
   int _unreadNotificationsCount = 0;
   Duration _serverOffset = Duration.zero;
-  String _academicYear = '';
-  String _semester = '';
   ThemeMode _themeMode = ThemeMode.system;
   Future<void> Function(bool currentlyDark, Offset? origin)? _themeRevealHandler;
 
@@ -23,8 +24,6 @@ class AppSessionStore extends ChangeNotifier {
       (_user?.fullName.trim().isNotEmpty ?? false)
           ? _user!.fullName
           : 'Siswa LinguaLoop';
-  String get academicYear => _academicYear;
-  String get semester => _semester;
   DateTime get serverNow => DateTime.now().add(_serverOffset);
   String? get avatarUrl {
     final String? raw = _avatarOverride ?? _user?.avatarUrl;
@@ -32,7 +31,6 @@ class AppSessionStore extends ChangeNotifier {
     return raw.trim();
   }
 
-  int get unreadNotificationsCount => _unreadNotificationsCount;
   bool get hasUnreadNotifications => _unreadNotificationsCount > 0;
 
   void setUser(UserModel? user) {
@@ -94,27 +92,29 @@ class AppSessionStore extends ChangeNotifier {
     _serverOffset = parsed.toLocal().difference(DateTime.now());
   }
 
-  void updateAcademicContext({String? academicYear, String? semester}) {
-    bool changed = false;
-    if (academicYear != null && academicYear.trim().isNotEmpty) {
-      if (_academicYear != academicYear.trim()) {
-        _academicYear = academicYear.trim();
-        changed = true;
+  Future<void> loadThemeMode() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(seconds: 2));
+      final String? saved = prefs.getString(_prefThemeModeKey);
+      if (saved == 'light') {
+        _themeMode = ThemeMode.light;
+      } else if (saved == 'dark') {
+        _themeMode = ThemeMode.dark;
+      } else if (saved == 'system') {
+        _themeMode = ThemeMode.system;
       }
+      notifyListeners();
+    } catch (_) {
+      // Gunakan default ThemeMode.system bila SharedPreferences tidak tersedia.
     }
-    if (semester != null && semester.trim().isNotEmpty) {
-      if (_semester != semester.trim()) {
-        _semester = semester.trim();
-        changed = true;
-      }
-    }
-    if (changed) notifyListeners();
   }
 
-  void setThemeMode(ThemeMode mode) {
-    if (_themeMode == mode) return;
-    _themeMode = mode;
-    notifyListeners();
+  Future<void> _persistThemeMode(ThemeMode mode) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefThemeModeKey, mode.name);
+    } catch (_) {}
   }
 
   void registerThemeRevealHandler(
@@ -137,6 +137,7 @@ class AppSessionStore extends ChangeNotifier {
   void toggleDarkMode(bool currentlyDark) {
     _themeMode = currentlyDark ? ThemeMode.light : ThemeMode.dark;
     notifyListeners();
+    _persistThemeMode(_themeMode);
   }
 
   void reset() {

@@ -12,6 +12,7 @@ import 'services/local_notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppSessionStore.instance.loadThemeMode();
   await ApiClient.instance.restoreSession();
   await LocalNotificationService.instance.initialize(
     navigatorKey: AppNavigator.key,

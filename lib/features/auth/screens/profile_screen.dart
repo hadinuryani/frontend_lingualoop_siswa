@@ -1,21 +1,18 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/state/app_session_store.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/utils/helpers.dart';
 import '../../../core/utils/responsive.dart';
-import '../../../routes/app_routes.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/student_portal_service.dart';
 import '../../../widgets/app_button.dart';
 import '../../../widgets/app_card.dart';
+import '../../../widgets/app_confirm_dialog.dart';
 import '../../../widgets/app_error_banner.dart';
+import '../../../widgets/user_avatar.dart';
 import '../widgets/profile_info_form.dart';
 import '../widgets/profile_password_form.dart';
 
@@ -142,10 +139,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  String _resolvePhotoUrl(String rawUrl) {
-    return AppHelpers.resolveMediaUrl(rawUrl, ApiConstants.baseUrl) ?? rawUrl;
-  }
-
   Future<void> _showPhotoSourceSheet() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -265,9 +258,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     } on ApiException catch (e) {
       if (!mounted) return;
+      setState(() {
+        _localPhotoPath = null;
+        _hasCustomPhoto = _photoUrl != null && _photoUrl!.isNotEmpty;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(e.message),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _localPhotoPath = null;
+        _hasCustomPhoto = _photoUrl != null && _photoUrl!.isNotEmpty;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal mengunggah foto profil. Coba lagi nanti.'),
           backgroundColor: AppColors.danger,
           behavior: SnackBarBehavior.floating,
         ),
@@ -466,84 +476,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _confirmLogout() async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text(
-            'Konfirmasi Keluar',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-          ),
-          content: const Text(
-            'Apakah kamu yakin ingin keluar dari sesi LinguaLoop ini?',
-            style: TextStyle(fontSize: 13),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-              child: const Text('Ya, Keluar'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true && mounted) {
-      await _authService.logout();
-      if (!mounted) return;
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        AppRoutes.login,
-        (Route<dynamic> route) => false,
-      );
-    }
-  }
-
-  Widget _buildAvatarContent(String initialLetter) {
-    final Widget fallbackText = Text(
-      initialLetter,
-      style: const TextStyle(
-        fontSize: 34,
-        fontWeight: FontWeight.w800,
-        color: AppColors.primary,
-      ),
-    );
-
-    if (_localPhotoPath != null && _localPhotoPath!.isNotEmpty) {
-      return ClipOval(
-        child: Image.file(
-          File(_localPhotoPath!),
-          width: 96,
-          height: 96,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => fallbackText,
-        ),
-      );
-    }
-
-    if (_hasCustomPhoto && _photoUrl != null && _photoUrl!.isNotEmpty) {
-      return ClipOval(
-        child: Image.network(
-          _resolvePhotoUrl(_photoUrl!),
-          width: 96,
-          height: 96,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => fallbackText,
-        ),
-      );
-    }
-
-    return fallbackText;
-  }
+  Future<void> _confirmLogout() =>
+      showLogoutConfirmDialog(context, authService: _authService);
 
   @override
   Widget build(BuildContext context) {
@@ -557,7 +491,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ? AppColors.darkBodyText
         : AppColors.lightBodyText;
     final List<String> missing = _incompleteFields;
-    final String initialLetter = AppHelpers.initialFromName(_fullName);
 
     return Scaffold(
       backgroundColor: canvasColor,
@@ -617,19 +550,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Stack(
                   alignment: Alignment.center,
                   children: <Widget>[
-                    Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.primary.withValues(alpha: 0.14),
-                        border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.35),
-                          width: 2.5,
-                        ),
+                    UserAvatar(
+                      name: _fullName,
+                      photoUrl: _hasCustomPhoto ? _photoUrl : null,
+                      localFilePath: _localPhotoPath,
+                      size: 96,
+                      fontSize: 34,
+                      textColor: AppColors.primary,
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.35),
+                        width: 2.5,
                       ),
-                      alignment: Alignment.center,
-                      child: _buildAvatarContent(initialLetter),
                     ),
                     if (_isUploadingPhoto)
                       Container(
