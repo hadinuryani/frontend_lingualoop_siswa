@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/state/app_session_store.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../services/student_portal_service.dart';
 import '../../../widgets/app_error_banner.dart';
 import '../data/schedule_preview_data.dart';
@@ -44,7 +46,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   @override
   void initState() {
     super.initState();
-    final DateTime now = DateTime.now();
+    final DateTime now = AppSessionStore.instance.serverNow;
     _currentMonth = DateTime(now.year, now.month, 1);
     _selectedDate = now;
     _selectedDay =
@@ -66,12 +68,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     try {
       final StudentScheduleData data = await _service.fetchSchedules();
       if (!mounted) return;
+      final DateTime now = data.serverTime ?? AppSessionStore.instance.serverNow;
       setState(() {
         _className = data.className;
         _academicYear = data.academicYear;
-        if (data.weeklySchedule.isNotEmpty) {
-          _weeklySchedule = data.weeklySchedule;
+        _currentMonth = DateTime(now.year, now.month, 1);
+        _selectedDate = now;
+        if (_days.contains(data.todayDay)) {
+          _selectedDay = data.todayDay;
         }
+        _weeklySchedule = data.weeklySchedule;
       });
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -97,7 +103,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       onRefresh: _loadSchedules,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
+        padding: AppResponsive.centeredPagePadding(context, maxWidth: 920),
         children: <Widget>[
           ScheduleBanner(
             academicYear: _academicYear,
