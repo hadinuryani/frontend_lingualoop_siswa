@@ -1,10 +1,11 @@
 /// Konstanta URL & endpoint API LinguaLoop.
-/// Catatan untuk HP fisik (USB debugging): gunakan IP lokal laptop (misal `http://192.168.x.x:8080/api/v1`)
-/// atau jalankan `adb reverse tcp:8080 tcp:8080` agar `http://localhost:8080/api/v1` langsung tembus ke backend laptop.
 class ApiConstants {
   ApiConstants._();
 
-  static const String baseUrl = 'https://backendlingualoop-production.up.railway.app/api/v1';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://backendlingualoop-production.up.railway.app/api/v1',
+  );
 
   // Auth & File
   static const String login = '/auth/login';
@@ -16,6 +17,8 @@ class ApiConstants {
   static const String studentClasses = '/student-portal/classes';
   static String studentClassDetail(String subjectClassId) =>
       '/student-portal/classes/$subjectClassId';
+  static String studentClassMembers(String subjectClassId) =>
+      '/student-portal/classes/$subjectClassId/members';
   static const String studentGrades = '/student-portal/grades';
   static const String studentReportCard = '/student-portal/report-card';
   static const String studentProfile = '/student-portal/profile';
@@ -34,6 +37,14 @@ class ApiConstants {
       '/assignments/$assignmentId';
   static String submitAssignment(String assignmentId) =>
       '/assignments/$assignmentId/submit';
+  static String assignmentSubmissions(String assignmentId) =>
+      '/assignments/$assignmentId/submissions';
+  static String classGradebook(String classId, {String? subjectId}) {
+    if (subjectId != null && subjectId.isNotEmpty) {
+      return '/classes/$classId/gradebook?subject_id=$subjectId';
+    }
+    return '/classes/$classId/gradebook';
+  }
 
   // Attendance
   static const String scanAttendanceQr = '/attendance/scan';

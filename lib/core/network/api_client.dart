@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
 import '../state/app_session_store.dart';
 import '../../models/user_model.dart';
+import '../../routes/app_routes.dart';
 
 /// Exception terstruktur untuk error request HTTP ke backend LinguaLoop.
 class ApiException implements Exception {
@@ -23,6 +26,9 @@ class ApiClient {
 
   static final ApiClient instance = ApiClient._();
 
+  static const String _prefTokenKey = 'auth_token';
+  static const String _prefUserKey = 'auth_user_json';
+
   String? _token;
   UserModel? _currentUser;
 
@@ -30,16 +36,139 @@ class ApiClient {
   UserModel? get currentUser => _currentUser;
   bool get isAuthenticated => _token != null && _token!.isNotEmpty;
 
-  void setSession({required String token, required UserModel user}) {
+  Future<void> setSession({
+    required String token,
+    required UserModel user,
+  }) async {
     _token = token;
     _currentUser = user;
     AppSessionStore.instance.setUser(user);
+    await _persistSession(token: token, user: user);
   }
 
-  void clearSession() {
+  Future<void> updateCachedUser({
+    String? fullName,
+    String? avatarUrl,
+    bool clearAvatar = false,
+  }) async {
+    final UserModel? u = _currentUser;
+    if (u == null || _token == null || _token!.isEmpty) return;
+    final UserModel updated = UserModel(
+      id: u.id,
+      email: u.email,
+      username: u.username,
+      fullName: (fullName != null && fullName.trim().isNotEmpty)
+          ? fullName.trim()
+          : u.fullName,
+      role: u.role,
+      avatarUrl: clearAvatar ? null : (avatarUrl ?? u.avatarUrl),
+      isActive: u.isActive,
+    );
+    _currentUser = updated;
+    await _persistSession(token: _token!, user: updated);
+  }
+
+  Future<bool> restoreSession() async {
+    if (isAuthenticated) return true;
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(seconds: 2));
+      final String? savedToken = prefs.getString(_prefTokenKey);
+      final String? savedUserJson = prefs.getString(_prefUserKey);
+      if (savedToken == null ||
+          savedToken.isEmpty ||
+          savedUserJson == null ||
+          savedUserJson.isEmpty) {
+        return false;
+      }
+
+      if (_isJwtExpired(savedToken)) {
+        await clearSession();
+        return false;
+      }
+
+      final Object? decoded = jsonDecode(savedUserJson);
+      if (decoded is! Map<String, dynamic>) {
+        await clearSession();
+        return false;
+      }
+
+      final UserModel user = UserModel.fromJson(decoded);
+      if (user.role.toLowerCase() != 'student') {
+        await clearSession();
+        return false;
+      }
+
+      _token = savedToken;
+      _currentUser = user;
+      AppSessionStore.instance.setUser(user);
+      return true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> clearSession() async {
     _token = null;
     _currentUser = null;
     AppSessionStore.instance.reset();
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefTokenKey);
+      await prefs.remove(_prefUserKey);
+    } on MissingPluginException {
+      // Aman diabaikan pada environment test headless.
+    } on PlatformException {
+      // Aman diabaikan jika penyimpanan gagal diakses.
+    } catch (_) {}
+  }
+
+  Future<void> _persistSession({
+    required String token,
+    required UserModel user,
+  }) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefTokenKey, token);
+      await prefs.setString(_prefUserKey, jsonEncode(user.toJson()));
+    } on MissingPluginException {
+      // Aman diabaikan pada environment test headless.
+    } on PlatformException {
+      // Aman diabaikan jika penyimpanan gagal diakses.
+    } catch (_) {}
+  }
+
+  bool _isJwtExpired(String jwt) {
+    try {
+      final List<String> parts = jwt.split('.');
+      if (parts.length != 3) return false;
+      final String normalized = base64Url.normalize(parts[1]);
+      final String payloadStr = utf8.decode(base64Url.decode(normalized));
+      final Object? payload = jsonDecode(payloadStr);
+      if (payload is! Map<String, dynamic>) return false;
+      final Object? rawExp = payload['exp'];
+      if (rawExp is num) {
+        final int expMillis = rawExp.toInt() * 1000;
+        return DateTime.now().millisecondsSinceEpoch >= expMillis;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _handleUnauthorized(String path) {
+    if (path == ApiConstants.login) return;
+    if (!isAuthenticated) return;
+    clearSession();
+    AppNavigator.key.currentState?.pushNamedAndRemoveUntil(
+      AppRoutes.login,
+      (_) => false,
+    );
   }
 
   Future<Map<String, dynamic>> get(String path) => _request('GET', path);
@@ -127,6 +256,10 @@ class ApiClient {
         return decoded;
       }
 
+      if (response.statusCode == 401) {
+        _handleUnauthorized(path);
+      }
+
       final String serverMsg = (decoded['message'] ?? '').toString().trim();
       throw ApiException(
         serverMsg.isNotEmpty
@@ -175,7 +308,9 @@ class ApiClient {
       }
 
       if (body != null) {
-        request.add(utf8.encode(jsonEncode(body)));
+        final List<int> encoded = utf8.encode(jsonEncode(body));
+        request.contentLength = encoded.length;
+        request.add(encoded);
       }
 
       final HttpClientResponse response =
@@ -185,6 +320,10 @@ class ApiClient {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return decoded;
+      }
+
+      if (response.statusCode == 401) {
+        _handleUnauthorized(path);
       }
 
       final String serverMsg = (decoded['message'] ?? '').toString().trim();
@@ -198,14 +337,18 @@ class ApiClient {
       rethrow;
     } on SocketException {
       throw const ApiException(
-        'Tidak dapat terhubung ke server. Pastikan backend aktif dan jalankan adb reverse tcp:8080 tcp:8080.',
+        'Tidak dapat terhubung ke server. Periksa koneksi internet Anda dan coba lagi.',
+      );
+    } on HandshakeException {
+      throw const ApiException(
+        'Gagal verifikasi keamanan HTTPS (SSL/TLS) ke server.',
       );
     } on TimeoutException {
       throw const ApiException(
         'Waktu koneksi habis. Periksa jaringan atau server backend Anda.',
       );
-    } catch (_) {
-      throw const ApiException('Terjadi kesalahan saat menghubungi server.');
+    } catch (e) {
+      throw ApiException('Terjadi kesalahan saat menghubungi server: $e');
     } finally {
       client.close(force: true);
     }
