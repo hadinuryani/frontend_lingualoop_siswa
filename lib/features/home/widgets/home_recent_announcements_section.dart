@@ -4,6 +4,9 @@ import '../../../widgets/app_card.dart';
 
 class HomeAnnouncementItem {
   final String id;
+  final String classId;
+  final String subjectId;
+  final String subjectClassId;
   final String teacherName;
   final String subjectName;
   final String dateLabel;
@@ -11,6 +14,9 @@ class HomeAnnouncementItem {
 
   const HomeAnnouncementItem({
     this.id = '',
+    this.classId = '',
+    this.subjectId = '',
+    this.subjectClassId = '',
     required this.teacherName,
     required this.subjectName,
     required this.dateLabel,

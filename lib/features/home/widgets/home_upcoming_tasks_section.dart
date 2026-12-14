@@ -4,18 +4,26 @@ import '../../../widgets/app_card.dart';
 
 class HomeTaskItem {
   final String id;
+  final String classId;
+  final String subjectId;
   final String title;
   final String subject;
   final String typeLabel;
+  final String submissionType;
+  final int questionsCount;
   final String deadlineText;
   final DateTime? deadlineAt;
   final bool isUrgent;
 
   const HomeTaskItem({
     this.id = '',
+    this.classId = '',
+    this.subjectId = '',
     required this.title,
     required this.subject,
     required this.typeLabel,
+    this.submissionType = 'FILE',
+    this.questionsCount = 0,
     required this.deadlineText,
     this.deadlineAt,
     this.isUrgent = false,
