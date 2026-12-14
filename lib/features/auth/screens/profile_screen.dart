@@ -9,17 +9,21 @@ import '../../../core/network/api_client.dart';
 import '../../../core/state/app_session_store.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/helpers.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../routes/app_routes.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/student_portal_service.dart';
 import '../../../widgets/app_button.dart';
 import '../../../widgets/app_card.dart';
+import '../../../widgets/app_error_banner.dart';
 import '../widgets/profile_info_form.dart';
 import '../widgets/profile_password_form.dart';
 
 /// Fitur 1: Halaman Profil & Pengaturan Akun Siswa.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final bool showAppBar;
+
+  const ProfileScreen({super.key, this.showAppBar = true});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -56,24 +60,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
       TextEditingController();
   String? _passwordError;
 
+  String? _profileError;
+
   @override
   void initState() {
     super.initState();
     if (ApiClient.instance.isAuthenticated) {
+      _phoneController.text = '';
+      _fullName = AppSessionStore.instance.displayName;
+      _nis = '-';
+      _username = (ApiClient.instance.currentUser?.username.isNotEmpty ?? false)
+          ? '@${ApiClient.instance.currentUser!.username}'
+          : '-';
+      _email = ApiClient.instance.currentUser?.email ?? '-';
+      _classAndHomeroom = '-';
       _loadProfile();
     }
   }
 
   Future<void> _loadProfile() async {
+    setState(() => _profileError = null);
     try {
       final StudentProfileData p = await _portalService.fetchProfile();
       if (!mounted) return;
+      final String homeroomSuffix =
+          (p.homeroomTeacher.isNotEmpty && p.homeroomTeacher != '-')
+              ? ' • Wali: ${p.homeroomTeacher}'
+              : '';
       setState(() {
         _fullName = p.fullName;
         _nis = p.nis;
         _username = p.username.startsWith('@') ? p.username : '@${p.username}';
         _email = p.email;
-        _classAndHomeroom = '${p.className} • ${p.majorName}';
+        _classAndHomeroom = '${p.className} • ${p.majorName}$homeroomSuffix';
         _phoneController.text = p.phone;
         _addressRegion = p.addressRegion;
         _addressController.text = p.addressDetail;
@@ -81,8 +100,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _hasCustomPhoto = p.photo != null && p.photo!.isNotEmpty;
       });
       AppSessionStore.instance.updateDisplayName(p.fullName);
+      AppSessionStore.instance.updateAvatarUrl(p.photo);
+      ApiClient.instance.updateCachedUser(
+        fullName: p.fullName,
+        avatarUrl: p.photo,
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _profileError = e.message);
     } catch (_) {
-      // Pertahankan fallback jika gagal
+      if (!mounted) return;
+      setState(() => _profileError = 'Gagal memuat profil siswa dari server.');
     }
   }
 
@@ -115,14 +143,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   String _resolvePhotoUrl(String rawUrl) {
-    final String trimmed = rawUrl.trim();
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
-    }
-    final Uri apiUri = Uri.parse(ApiConstants.baseUrl);
-    final String origin =
-        '${apiUri.scheme}://${apiUri.host}${apiUri.hasPort ? ':${apiUri.port}' : ''}';
-    return trimmed.startsWith('/') ? '$origin$trimmed' : '$origin/$trimmed';
+    return AppHelpers.resolveMediaUrl(rawUrl, ApiConstants.baseUrl) ?? rawUrl;
   }
 
   Future<void> _showPhotoSourceSheet() async {
@@ -201,6 +222,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
 
     if (!ApiClient.instance.isAuthenticated) {
+      AppSessionStore.instance.updateAvatarUrl(picked.path);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Foto profil diperbarui (mode preview).'),
@@ -228,10 +250,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
 
       if (!mounted) return;
+      final String finalUrl = updated.photo ?? uploadedUrl;
       setState(() {
-        _photoUrl = updated.photo ?? uploadedUrl;
+        _photoUrl = finalUrl;
         _hasCustomPhoto = true;
       });
+      AppSessionStore.instance.updateAvatarUrl(finalUrl);
+      ApiClient.instance.updateCachedUser(avatarUrl: finalUrl);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Foto profil berhasil diperbarui!'),
@@ -316,6 +341,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _hasCustomPhoto = false;
         _isUploadingPhoto = false;
       });
+      AppSessionStore.instance.updateAvatarUrl(null);
+      ApiClient.instance.updateCachedUser(clearAvatar: true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Foto profil dihapus.'),
@@ -471,7 +498,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (confirmed == true && mounted) {
-      _authService.logout();
+      await _authService.logout();
+      if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(
         context,
         AppRoutes.login,
@@ -533,28 +561,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       backgroundColor: canvasColor,
-      appBar: AppBar(
-        backgroundColor: surfaceColor,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: titleColor),
-          onPressed: () => Navigator.pop(context),
-        ),
-        titleSpacing: 0,
-        title: Text(
-          'Profil Siswa',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: titleColor,
+      appBar: widget.showAppBar
+          ? AppBar(
+              backgroundColor: surfaceColor,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              leading: IconButton(
+                icon: Icon(Icons.arrow_back_rounded, color: titleColor),
+                onPressed: () => Navigator.pop(context),
+              ),
+              titleSpacing: 0,
+              title: Text(
+                'Profil Siswa',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: titleColor,
+                ),
+              ),
+            )
+          : null,
+      body: RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: _loadProfile,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: AppResponsive.centeredPagePadding(
+            context,
+            maxWidth: 720,
+            bottom: widget.showAppBar ? 32 : 104,
           ),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: <Widget>[
-          if (missing.isNotEmpty) ...<Widget>[
+          children: <Widget>[
+            if (_profileError != null) ...<Widget>[
+              AppErrorBanner(
+                message: _profileError!,
+                onRetry: _loadProfile,
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (missing.isNotEmpty) ...<Widget>[
             _buildIncompleteBanner(
               missing: missing,
               isDark: isDark,
@@ -753,6 +798,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: _confirmLogout,
           ),
         ],
+      ),
       ),
     );
   }

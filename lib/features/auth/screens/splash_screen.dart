@@ -1,5 +1,5 @@
-import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../routes/app_routes.dart';
 
@@ -16,7 +16,6 @@ class _SplashScreenState extends State<SplashScreen>
   late final AnimationController _controller;
   late final Animation<double> _fadeAnim;
   late final Animation<double> _scaleAnim;
-  Timer? _navTimer;
 
   @override
   void initState() {
@@ -40,19 +39,27 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller.forward();
 
-    _navTimer = Timer(const Duration(milliseconds: 1600), () {
-      if (!mounted) return;
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        AppRoutes.login,
-        (Route<dynamic> _) => false,
-      );
-    });
+    _navigateAfterSplash();
+  }
+
+  Future<void> _navigateAfterSplash() async {
+    await Future.wait<Object?>(<Future<Object?>>[
+      ApiClient.instance.restoreSession(),
+      Future<void>.delayed(const Duration(milliseconds: 1600)),
+    ]);
+    if (!mounted) return;
+    final String targetRoute = ApiClient.instance.isAuthenticated
+        ? AppRoutes.main
+        : AppRoutes.login;
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      targetRoute,
+      (Route<dynamic> _) => false,
+    );
   }
 
   @override
   void dispose() {
-    _navTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
