@@ -8,11 +8,13 @@ import '../models/class_models.dart';
 class ClassAttendanceTab extends StatelessWidget {
   final List<ClassMeetingAttendanceItem> meetings;
   final VoidCallback onScanQrTap;
+  final VoidCallback? onLeaveRequestTap;
 
   const ClassAttendanceTab({
     super.key,
     required this.meetings,
     required this.onScanQrTap,
+    this.onLeaveRequestTap,
   });
 
   @override
@@ -77,6 +79,15 @@ class ClassAttendanceTab extends StatelessWidget {
                 icon: Icons.qr_code_scanner_rounded,
                 onPressed: onScanQrTap,
               ),
+              if (onLeaveRequestTap != null) ...<Widget>[
+                const SizedBox(height: 8),
+                AppButton(
+                  label: 'Ajukan Izin / Sakit',
+                  icon: Icons.edit_calendar_outlined,
+                  isOutlined: true,
+                  onPressed: onLeaveRequestTap,
+                ),
+              ],
             ],
           ),
         ),

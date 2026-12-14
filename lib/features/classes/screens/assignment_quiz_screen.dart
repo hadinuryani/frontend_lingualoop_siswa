@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/helpers.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../services/local_notification_service.dart';
 import '../../../services/student_portal_service.dart';
 import '../../../widgets/app_button.dart';
@@ -20,17 +23,22 @@ class AssignmentQuizScreen extends StatefulWidget {
 
 class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
   final StudentPortalService _portalService = StudentPortalService();
+  final ImagePicker _imagePicker = ImagePicker();
   final Map<int, int> _selectedPgAnswers = <int, int>{};
   final TextEditingController _essayController = TextEditingController();
   String? _attachedFileName;
   String? _uploadedFileUrl;
+  bool _isUploadingFile = false;
   bool _isSubmitted = false;
   bool _isSubmitting = false;
+  bool _isLoadingRemote = false;
   bool _initialized = false;
   Timer? _countdownTimer;
   int _remainingSeconds = 0;
   String? _loadErrorMessage;
-  late List<ClassAssignmentQuestion> _questions;
+  ClassAssignmentDetail? _detail;
+  StudentSubmissionReview? _submissionReview;
+  List<ClassAssignmentQuestion> _questions = <ClassAssignmentQuestion>[];
 
   static const ClassAssignmentItem _fallbackAssignment = ClassAssignmentItem(
     id: 'asg-1',
@@ -40,7 +48,7 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
     status: 'active',
     deadlineText: 'Besok, 23:59 WIB',
     durationMinutes: 30,
-    totalQuestions: 10,
+    totalQuestions: 2,
   );
 
   static const List<Map<String, Object>> _samplePgQuestions =
@@ -75,34 +83,38 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
     final ClassAssignmentItem item =
         args is ClassAssignmentItem ? args : _fallbackAssignment;
     _isSubmitted = item.status != 'active';
-    _remainingSeconds =
-        (item.durationMinutes > 0 ? item.durationMinutes : 30) * 60;
-    _questions = _samplePgQuestions.asMap().entries.map((entry) {
-      final int idx = entry.key;
-      final Map<String, Object> q = entry.value;
-      final List<String> opts = q['options']! as List<String>;
-      return ClassAssignmentQuestion(
-        id: 'sample-q-$idx',
-        type: 'MULTIPLE_CHOICE',
-        text: q['question']! as String,
-        options: opts
-            .asMap()
-            .entries
-            .map(
-              (o) => ClassAssignmentOption(
-                key: String.fromCharCode(65 + o.key),
-                text: o.value,
-              ),
-            )
-            .toList(),
-      );
-    }).toList();
-    _initialized = true;
-    if (!_isSubmitted) {
-      _startCountdown();
-    }
+    _remainingSeconds = item.durationMinutes > 0 ? item.durationMinutes * 60 : 0;
+
     if (ApiClient.instance.isAuthenticated && item.id != 'asg-1') {
-      _loadQuestions(item.id);
+      _questions = <ClassAssignmentQuestion>[];
+      _initialized = true;
+      _loadAssignmentData(item.id);
+    } else {
+      _questions = _samplePgQuestions.asMap().entries.map((entry) {
+        final int idx = entry.key;
+        final Map<String, Object> q = entry.value;
+        final List<String> opts = q['options']! as List<String>;
+        return ClassAssignmentQuestion(
+          id: 'sample-q-$idx',
+          type: 'MULTIPLE_CHOICE',
+          text: q['question']! as String,
+          options: opts
+              .asMap()
+              .entries
+              .map(
+                (o) => ClassAssignmentOption(
+                  key: String.fromCharCode(65 + o.key),
+                  text: o.value,
+                ),
+              )
+              .toList(),
+        );
+      }).toList();
+      _initialized = true;
+    }
+
+    if (!_isSubmitted && _remainingSeconds > 0) {
+      _startCountdown();
     }
   }
 
@@ -122,21 +134,132 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
     });
   }
 
-  Future<void> _loadQuestions(String assignmentId) async {
-    setState(() => _loadErrorMessage = null);
+  Future<void> _loadAssignmentData(String assignmentId) async {
+    setState(() {
+      _isLoadingRemote = true;
+      _loadErrorMessage = null;
+    });
     try {
-      final List<ClassAssignmentQuestion> remote =
-          await _portalService.fetchAssignmentQuestions(assignmentId);
-      if (!mounted || remote.isEmpty) return;
-      setState(() => _questions = remote);
+      final ClassAssignmentDetail detail =
+          await _portalService.fetchAssignmentDetail(assignmentId);
+      StudentSubmissionReview? review;
+      if (_isSubmitted) {
+        try {
+          final StudentProfileData profile = await _portalService.fetchProfile();
+          review = await _portalService.fetchMyAssignmentSubmission(
+            assignmentId,
+            myStudentId: profile.id,
+          );
+        } catch (_) {
+          // Abaikan jika endpoint submission review belum tersedia.
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _detail = detail;
+        _questions = detail.questions;
+        _submissionReview = review;
+        if (review != null) {
+          if (review.submittedFileName.isNotEmpty) {
+            _attachedFileName = review.submittedFileName;
+          }
+          if (review.submittedFileUrl.isNotEmpty) {
+            _uploadedFileUrl = review.submittedFileUrl;
+          }
+          for (int i = 0; i < _questions.length; i++) {
+            final ClassAssignmentQuestion q = _questions[i];
+            final String? chosenKey = review.selectedOptions[q.id];
+            if (chosenKey != null && chosenKey.isNotEmpty) {
+              final int optIdx = q.options.indexWhere(
+                (ClassAssignmentOption o) =>
+                    o.key.toUpperCase() == chosenKey.toUpperCase(),
+              );
+              if (optIdx >= 0) _selectedPgAnswers[i] = optIdx;
+            }
+            final String? essayTxt = review.essayAnswers[q.id];
+            if (essayTxt != null &&
+                essayTxt.isNotEmpty &&
+                _essayController.text.isEmpty) {
+              _essayController.text = essayTxt;
+            }
+          }
+        }
+      });
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _loadErrorMessage = e.message);
     } catch (_) {
       if (!mounted) return;
       setState(
-        () => _loadErrorMessage = 'Gagal memuat daftar soal dari server.',
+        () => _loadErrorMessage = 'Gagal memuat detail tugas dari server.',
       );
+    } finally {
+      if (mounted) setState(() => _isLoadingRemote = false);
+    }
+  }
+
+  Future<void> _pickAndUploadAttachment() async {
+    if (_isSubmitted || _isUploadingFile) return;
+
+    final ImageSource? source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (BuildContext ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Pilih Foto dari Galeri'),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Ambil Foto dengan Kamera'),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (source == null || !mounted) return;
+
+    final XFile? picked = await _imagePicker.pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 1600,
+    );
+    if (picked == null || !mounted) return;
+
+    if (!ApiClient.instance.isAuthenticated) {
+      setState(() => _attachedFileName = picked.name);
+      return;
+    }
+
+    setState(() => _isUploadingFile = true);
+    try {
+      final Map<String, String> uploaded = await _portalService.uploadFile(
+        filePath: picked.path,
+        resourceType: 'submissions',
+      );
+      if (!mounted) return;
+      setState(() {
+        _uploadedFileUrl = uploaded['url'];
+        _attachedFileName = (uploaded['name']?.isNotEmpty ?? false)
+            ? uploaded['name']
+            : picked.name;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengunggah lampiran: ${e.message}'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isUploadingFile = false);
     }
   }
 
@@ -179,9 +302,12 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
     try {
       if (ApiClient.instance.isAuthenticated && item.id != 'asg-1') {
         final List<Map<String, dynamic>> answers = <Map<String, dynamic>>[];
-        final bool isEssayMode =
+        final String effectiveSubType =
+            (_detail?.submissionType ?? '').toUpperCase();
+        final bool isEssayMode = effectiveSubType == 'FILE' ||
+            effectiveSubType == 'BOTH' ||
             item.questionTypeLabel.toLowerCase().contains('essay') ||
-                item.questionTypeLabel.toLowerCase().contains('upload');
+            item.questionTypeLabel.toLowerCase().contains('upload');
 
         if (!isEssayMode) {
           for (int i = 0; i < _questions.length; i++) {
@@ -249,9 +375,47 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
     final Color bodyColor =
         isDark ? AppColors.darkBodyText : AppColors.lightBodyText;
 
-    final bool showEssayAndUpload =
-        item.questionTypeLabel.toLowerCase().contains('essay') ||
-            item.questionTypeLabel.toLowerCase().contains('upload');
+    final String effectiveSubType =
+        (_detail?.submissionType ?? '').toUpperCase();
+    final bool showEssayAndUpload = effectiveSubType == 'FILE' ||
+        effectiveSubType == 'BOTH' ||
+        (effectiveSubType.isEmpty &&
+            (item.questionTypeLabel.toLowerCase().contains('essay') ||
+                item.questionTypeLabel.toLowerCase().contains('upload')));
+
+    final String resolvedTitle =
+        (_detail?.title.isNotEmpty ?? false) ? _detail!.title : item.title;
+    final String resolvedDeadline =
+        (_detail?.deadlineText.isNotEmpty ?? false)
+            ? _detail!.deadlineText
+            : item.deadlineText;
+    final int resolvedQuestionCount =
+        _questions.isNotEmpty ? _questions.length : item.totalQuestions;
+    final double? finalScore = _submissionReview?.totalScore ??
+        item.score?.toDouble();
+
+    final String statusChipText = _isSubmitted
+        ? (finalScore != null
+            ? 'Nilai ${finalScore.toStringAsFixed(finalScore.truncateToDouble() == finalScore ? 0 : 1)}'
+            : 'Terkirim')
+        : (_remainingSeconds > 0
+            ? AppHelpers.formatCountdown(_remainingSeconds)
+            : 'Aktif');
+
+    final List<String> metaParts = <String>[
+      'Batas: $resolvedDeadline',
+      if (resolvedQuestionCount > 0) '$resolvedQuestionCount soal',
+      if (item.durationMinutes > 0) '${item.durationMinutes} menit',
+    ];
+
+    final String essayPromptText = _questions.isNotEmpty &&
+            _questions.first.text.trim().isNotEmpty
+        ? _questions.first.text.trim()
+        : ((_detail?.description.trim().isNotEmpty ?? false)
+            ? _detail!.description.trim()
+            : (ApiClient.instance.isAuthenticated
+                ? 'Kerjakan tugas sesuai instruksi guru dan unggah lampiran hasil pekerjaanmu.'
+                : 'Jelaskan alur pemisahan data dan state management pada modul yang telah dipelajari, lalu lampirkan dokumen hasil analisis dalam format PDF.'));
 
     return Scaffold(
       backgroundColor: canvasColor,
@@ -265,7 +429,7 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
         ),
         titleSpacing: 0,
         title: Text(
-          item.title,
+          resolvedTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -288,23 +452,19 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                     size: 16,
                     color: _isSubmitted
                         ? AppColors.primaryStrong
-                        : (_remainingSeconds <= 60
+                        : (_remainingSeconds > 0 && _remainingSeconds <= 60
                             ? AppColors.danger
                             : titleColor),
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    _isSubmitted
-                        ? (item.score != null
-                            ? 'Nilai ${item.score}'
-                            : 'Terkirim')
-                        : AppHelpers.formatCountdown(_remainingSeconds),
+                    statusChipText,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: _isSubmitted
                           ? AppColors.primaryStrong
-                          : (_remainingSeconds <= 60
+                          : (_remainingSeconds > 0 && _remainingSeconds <= 60
                               ? AppColors.danger
                               : titleColor),
                     ),
@@ -320,12 +480,23 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: AppResponsive.centeredPagePadding(
+          context,
+          maxWidth: 760,
+          bottom: 32,
+        ),
         children: <Widget>[
+          if (_isLoadingRemote) ...<Widget>[
+            const LinearProgressIndicator(
+              minHeight: 2.5,
+              color: AppColors.primary,
+            ),
+            const SizedBox(height: 12),
+          ],
           if (_loadErrorMessage != null) ...<Widget>[
             AppErrorBanner(
               message: _loadErrorMessage!,
-              onRetry: () => _loadQuestions(item.id),
+              onRetry: () => _loadAssignmentData(item.id),
             ),
             const SizedBox(height: 12),
           ],
@@ -361,7 +532,7 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  item.title,
+                  resolvedTitle,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -370,23 +541,63 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Batas pengumpulan: ${item.deadlineText} • ${item.totalQuestions} soal • Estimasi ${item.durationMinutes} menit',
+                  metaParts.join(' • '),
                   style: TextStyle(
                     fontSize: 13,
                     color: bodyColor,
                   ),
                 ),
+                if ((_detail?.description.trim().isNotEmpty ?? false) &&
+                    !showEssayAndUpload) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Text(
+                    _detail!.description.trim(),
+                    style: TextStyle(fontSize: 13, height: 1.4, color: bodyColor),
+                  ),
+                ],
+                if (_submissionReview != null &&
+                    _submissionReview!.teacherNotes.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'Catatan Guru: ${_submissionReview!.teacherNotes}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: titleColor,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(height: 16),
           if (!showEssayAndUpload) ...<Widget>[
+            if (_questions.isEmpty && !_isLoadingRemote)
+              AppCard(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'Belum ada butir soal pilihan ganda pada tugas ini.',
+                  style: TextStyle(fontSize: 13, color: bodyColor),
+                ),
+              ),
             ...List<Widget>.generate(_questions.length, (int qIndex) {
               final ClassAssignmentQuestion q = _questions[qIndex];
               final String questionText = q.text;
               final List<String> options =
                   q.options.map((ClassAssignmentOption o) => o.text).toList();
               final int? selectedOption = _selectedPgAnswers[qIndex];
+              final String? resolvedImg = AppHelpers.resolveMediaUrl(
+                q.imageUrl,
+                ApiConstants.baseUrl,
+              );
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: 14),
@@ -407,7 +618,7 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                           ),
                           const Spacer(),
                           Text(
-                            'Pilihan Ganda',
+                            '${q.points} poin',
                             style: TextStyle(fontSize: 12, color: bodyColor),
                           ),
                         ],
@@ -422,11 +633,23 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                           color: titleColor,
                         ),
                       ),
+                      if (resolvedImg != null) ...<Widget>[
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.network(
+                            resolvedImg,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       ...List<Widget>.generate(options.length, (int optIdx) {
                         final bool isSelected = selectedOption == optIdx;
-                        final String optionPrefix =
-                            String.fromCharCode(65 + optIdx);
+                        final String optionPrefix = q.options[optIdx].key.isNotEmpty
+                            ? q.options[optIdx].key
+                            : String.fromCharCode(65 + optIdx);
 
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),
@@ -517,7 +740,7 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   const Text(
-                    'Soal Essay & Studi Kasus',
+                    'Instruksi & Pertanyaan Tugas',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -526,7 +749,7 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Jelaskan alur pemisahan data dan state management pada modul yang telah dipelajari, lalu lampirkan dokumen hasil analisis dalam format PDF.',
+                    essayPromptText,
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -583,10 +806,18 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                             color: AppColors.primary.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(
-                            Icons.upload_file_rounded,
-                            color: AppColors.primaryStrong,
-                          ),
+                          child: _isUploadingFile
+                              ? const Padding(
+                                  padding: EdgeInsets.all(10),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.primaryStrong,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.upload_file_rounded,
+                                  color: AppColors.primaryStrong,
+                                ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -594,7 +825,9 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               Text(
-                                _attachedFileName ?? 'Lampiran Tugas (Opsional)',
+                                _attachedFileName ?? 'Lampiran Foto Tugas (Opsional)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
@@ -603,9 +836,11 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _attachedFileName != null
-                                    ? '640 KB • Siap dikirim'
-                                    : 'Format PDF, DOCX, atau ZIP maks. 10 MB',
+                                _isUploadingFile
+                                    ? 'Mengunggah lampiran ke server...'
+                                    : (_attachedFileName != null
+                                        ? 'Siap dikirim bersama jawaban'
+                                        : 'Ambil foto atau pilih gambar hasil tugas'),
                                 style: TextStyle(fontSize: 12, color: bodyColor),
                               ),
                             ],
@@ -613,15 +848,20 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                         ),
                         if (!_isSubmitted)
                           TextButton(
-                            onPressed: () {
-                              setState(() {
-                                _attachedFileName = _attachedFileName == null
-                                    ? 'Jawaban_StudiKasus_Ahmad.pdf'
-                                    : null;
-                              });
-                            },
+                            onPressed: _isUploadingFile
+                                ? null
+                                : () {
+                                    if (_attachedFileName != null) {
+                                      setState(() {
+                                        _attachedFileName = null;
+                                        _uploadedFileUrl = null;
+                                      });
+                                    } else {
+                                      _pickAndUploadAttachment();
+                                    }
+                                  },
                             child: Text(
-                              _attachedFileName == null ? 'Pilih File' : 'Hapus',
+                              _attachedFileName == null ? 'Pilih Foto' : 'Hapus',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.primaryStrong,
@@ -645,7 +885,9 @@ class _AssignmentQuizScreenState extends State<AssignmentQuizScreen> {
                 : Icons.send_rounded,
             isLoading: _isSubmitting,
             onPressed:
-                (_isSubmitted || _isSubmitting) ? null : () => _confirmSubmit(item),
+                (_isSubmitted || _isSubmitting || _isUploadingFile)
+                    ? null
+                    : () => _confirmSubmit(item),
           ),
         ],
       ),
