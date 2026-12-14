@@ -43,81 +43,139 @@ class StudentBottomNav extends StatelessWidget {
       duration: const Duration(milliseconds: 280),
       curve: Curves.easeInOut,
       offset: isVisible ? Offset.zero : const Offset(0, 1),
-      child: Container(
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          border: Border(
-            top: BorderSide(color: borderColor, width: 1),
-            left: BorderSide(color: borderColor, width: 1),
-            right: BorderSide(color: borderColor, width: 1),
-          ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Row(
-              children: List.generate(items.length, (index) {
-                final item = items[index];
-                final isActive = index == currentIndex;
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: Container(
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(16)),
+              border: Border(
+                top: BorderSide(color: borderColor, width: 1),
+                left: BorderSide(color: borderColor, width: 1),
+                right: BorderSide(color: borderColor, width: 1),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    final double itemWidth =
+                        items.isEmpty ? 0 : constraints.maxWidth / items.length;
+                    final Color activePillColor = isDark
+                        ? AppColors.primary.withValues(alpha: 0.16)
+                        : AppColors.primaryLight;
 
-                return Expanded(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => onTap(index),
-                      borderRadius: BorderRadius.circular(12),
-                      splashColor: AppColors.primary.withValues(alpha: 0.12),
-                      highlightColor: AppColors.primary.withValues(alpha: 0.06),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        constraints: const BoxConstraints(minHeight: 58),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          color: isActive && isDark
-                              ? AppColors.primary.withValues(alpha: 0.15)
-                              : Colors.transparent,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SizedBox(
-                              height: 32,
-                              width: 40,
-                              child: Center(
-                                child: Icon(
-                                  isActive ? item.activeIcon : item.icon,
-                                  size: 21,
-                                  color: isActive ? AppColors.primary : inactiveColor,
+                    return Stack(
+                      children: [
+                        if (items.isNotEmpty)
+                          AnimatedPositioned(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            left: currentIndex * itemWidth,
+                            top: 0,
+                            bottom: 0,
+                            width: itemWidth,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  color: activePillColor,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              item.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                height: 1.0,
-                                fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                                color: isActive ? AppColors.primary : inactiveColor,
+                          ),
+                        Row(
+                          children: List.generate(items.length, (index) {
+                            final item = items[index];
+                            final isActive = index == currentIndex;
+
+                            return Expanded(
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: () => onTap(index),
+                                  borderRadius: BorderRadius.circular(12),
+                                  splashColor:
+                                      AppColors.primary.withValues(alpha: 0.12),
+                                  highlightColor:
+                                      AppColors.primary.withValues(alpha: 0.06),
+                                  child: Container(
+                                    constraints:
+                                        const BoxConstraints(minHeight: 58),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 8,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        SizedBox(
+                                          height: 32,
+                                          width: 40,
+                                          child: Center(
+                                            child: AnimatedScale(
+                                              duration: const Duration(
+                                                  milliseconds: 220),
+                                              curve: Curves.easeOutCubic,
+                                              scale: isActive ? 1.08 : 1.0,
+                                              child: Icon(
+                                                isActive
+                                                    ? item.activeIcon
+                                                    : item.icon,
+                                                size: 21,
+                                                color: isActive
+                                                    ? AppColors.primary
+                                                    : inactiveColor,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        AnimatedDefaultTextStyle(
+                                          duration:
+                                              const Duration(milliseconds: 220),
+                                          curve: Curves.easeOutCubic,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            height: 1.0,
+                                            fontWeight: isActive
+                                                ? FontWeight.w700
+                                                : FontWeight.w600,
+                                            color: isActive
+                                                ? AppColors.primary
+                                                : inactiveColor,
+                                          ),
+                                          child: Text(
+                                            item.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                            );
+                          }),
                         ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
-        ),
       ),
+    ),
+    ),
     );
   }
 }
