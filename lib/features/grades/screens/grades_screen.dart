@@ -28,6 +28,11 @@ class _GradesScreenState extends State<GradesScreen> {
   String _academicYear = '2026/2027';
   String _semester = 'Ganjil';
   int _kkm = 75;
+  double? _apiOverallAverage;
+  String? _apiPredicate;
+  int? _apiPassedCount;
+  double? _apiTugasOverall;
+  double? _apiUtsOverall;
   List<SubjectGradeSummary> _grades = GradesPreviewData.subjects;
   bool _isLoading = false;
   String? _errorMessage;
@@ -56,6 +61,11 @@ class _GradesScreenState extends State<GradesScreen> {
         _academicYear = data.academicYear;
         _semester = data.semester;
         _kkm = data.kkm;
+        _apiOverallAverage = data.overallAverage;
+        _apiPredicate = data.predicate;
+        _apiPassedCount = data.passedCount;
+        _apiTugasOverall = data.tugasOverall;
+        _apiUtsOverall = data.utsOverall;
         _grades = data.subjects;
       });
     } on ApiException catch (e) {
@@ -67,6 +77,15 @@ class _GradesScreenState extends State<GradesScreen> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  String _derivePredicate(double score) {
+    if (score >= 90) return 'A';
+    if (score >= 83) return 'B+';
+    if (score >= 75) return 'B';
+    if (score >= 65) return 'C+';
+    if (score > 0) return 'C';
+    return '-';
   }
 
   @override
@@ -107,29 +126,38 @@ class _GradesScreenState extends State<GradesScreen> {
     final Color borderColor =
         isDark ? AppColors.darkBorder : AppColors.lightBorder;
 
-    final double overallAverage = _grades.isEmpty
-        ? 0
-        : _grades.fold<double>(
-              0,
-              (double sum, SubjectGradeSummary g) => sum + g.averageScore,
-            ) /
-            _grades.length;
-    final int passedCount =
+    final double overallAverage = _apiOverallAverage ??
+        (_grades.isEmpty
+            ? 0
+            : _grades.fold<double>(
+                  0,
+                  (double sum, SubjectGradeSummary g) => sum + g.averageScore,
+                ) /
+                _grades.length);
+    final int passedCount = _apiPassedCount ??
         _grades.where((SubjectGradeSummary g) => g.isAboveKkm).length;
-    final double tugasOverall = _grades.isEmpty
-        ? 0
-        : _grades.fold<double>(
-              0,
-              (double sum, SubjectGradeSummary g) => sum + g.tugasAvg,
-            ) /
-            _grades.length;
+    final double tugasOverall = _apiTugasOverall ??
+        (_grades.isEmpty
+            ? 0
+            : _grades.fold<double>(
+                  0,
+                  (double sum, SubjectGradeSummary g) => sum + g.tugasAvg,
+                ) /
+                _grades.length);
     final List<double> utsValues = _grades
         .where((SubjectGradeSummary g) => g.utsScore != null)
         .map((SubjectGradeSummary g) => g.utsScore!)
         .toList();
-    final double utsOverall = utsValues.isEmpty
-        ? 0
-        : utsValues.reduce((double a, double b) => a + b) / utsValues.length;
+    final double utsOverall = _apiUtsOverall ??
+        (utsValues.isEmpty
+            ? 0
+            : utsValues.reduce((double a, double b) => a + b) /
+                utsValues.length);
+    final String predicateLabel = (_apiPredicate != null &&
+            _apiPredicate!.trim().isNotEmpty &&
+            _apiPredicate!.trim() != '-')
+        ? _apiPredicate!.trim()
+        : _derivePredicate(overallAverage);
 
     final List<SubjectGradeSummary> filtered = _filteredGrades;
 
@@ -210,14 +238,15 @@ class _GradesScreenState extends State<GradesScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                '• Predikat B+',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: mutedColor,
+                              if (predicateLabel.isNotEmpty)
+                                Text(
+                                  '• Predikat $predicateLabel',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: mutedColor,
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ],
