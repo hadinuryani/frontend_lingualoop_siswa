@@ -3,6 +3,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../services/student_portal_service.dart';
 import '../../../widgets/app_card.dart';
+import '../../../widgets/app_error_banner.dart';
 
 /// Fitur 7: Halaman Catatan Wali Kelas & Rapor Digital Semester
 /// terhubung ke `GET /api/v1/student-portal/report-card`.
@@ -16,6 +17,7 @@ class ReportCardScreen extends StatefulWidget {
 class _ReportCardScreenState extends State<ReportCardScreen> {
   final StudentPortalService _service = StudentPortalService();
   bool _isLoading = false;
+  String? _errorMessage;
 
   StudentReportCardData _report = const StudentReportCardData(
     studentName: 'Siswa LinguaLoop',
@@ -68,19 +70,43 @@ class _ReportCardScreenState extends State<ReportCardScreen> {
   void initState() {
     super.initState();
     if (ApiClient.instance.isAuthenticated) {
+      _report = const StudentReportCardData(
+        studentName: '-',
+        nis: '-',
+        className: '-',
+        majorName: '-',
+        academicYear: '-',
+        semester: '-',
+        homeroomTeacher: '-',
+        homeroomNote: '',
+        overallAverage: 0,
+        overallGrade: '-',
+        hadirCount: 0,
+        izinCount: 0,
+        sakitCount: 0,
+        alphaCount: 0,
+        subjects: <ReportCardSubjectData>[],
+      );
       _loadReportCard();
     }
   }
 
   Future<void> _loadReportCard() async {
     if (!ApiClient.instance.isAuthenticated) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
     try {
       final StudentReportCardData data = await _service.fetchReportCard();
       if (!mounted) return;
       setState(() => _report = data);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _errorMessage = e.message);
     } catch (_) {
-      // Pertahankan fallback jika sementara gagal
+      if (!mounted) return;
+      setState(() => _errorMessage = 'Gagal memuat data rapor siswa.');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -134,6 +160,13 @@ class _ReportCardScreenState extends State<ReportCardScreen> {
               const LinearProgressIndicator(
                 minHeight: 2.5,
                 color: AppColors.primary,
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_errorMessage != null) ...<Widget>[
+              AppErrorBanner(
+                message: _errorMessage!,
+                onRetry: _loadReportCard,
               ),
               const SizedBox(height: 12),
             ],
