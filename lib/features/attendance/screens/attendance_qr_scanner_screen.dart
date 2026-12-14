@@ -29,7 +29,7 @@ class _AttendanceQrScannerScreenState extends State<AttendanceQrScannerScreen> {
 
   bool _flashEnabled = false;
   bool _isProcessing = false;
-  String _statusText = 'Arahkan kamera ke QR Code di layar Smart TV';
+  String _statusText = 'Arahkan kamera ke QR Code absensi guru';
 
   static const StudentClassItem _scannedBioClass = StudentClassItem(
     id: 'cls-bio-xi-ipa-1',
@@ -113,19 +113,25 @@ class _AttendanceQrScannerScreenState extends State<AttendanceQrScannerScreen> {
       Navigator.pushReplacementNamed(
         context,
         AppRoutes.classDetail,
-        arguments: StudentClassItem(
-          id: res.classId,
-          classId: res.classId,
-          subjectId: res.subjectId,
-          subjectName: res.subjectName,
-          subjectCode: 'ABS-QR',
-          teacherName: 'Guru Mapel',
-          major: '',
-          scheduleDay: 'Hari Ini',
-          scheduleTime: 'Sedang Berlangsung',
-          room: 'Kelas',
-          accentColor: AppColors.primary,
-          icon: Icons.fact_check_rounded,
+        arguments: ClassDetailRouteArgs(
+          initialTabIndex: 3, // Tab Absen
+          classItem: StudentClassItem(
+            id: res.subjectClassId.isNotEmpty
+                ? res.subjectClassId
+                : res.subjectId,
+            classId: res.classId,
+            subjectId: res.subjectId,
+            subjectName: res.subjectName,
+            subjectCode: '',
+            teacherName: res.teacherName,
+            major: '',
+            scheduleDay: res.scheduleDay.isNotEmpty ? res.scheduleDay : '-',
+            scheduleTime:
+                res.scheduleTime.isNotEmpty ? res.scheduleTime : '-',
+            room: res.room.isNotEmpty ? res.room : '-',
+            accentColor: AppColors.primary,
+            icon: Icons.fact_check_rounded,
+          ),
         ),
       );
     } on ApiException catch (e) {
@@ -149,7 +155,7 @@ class _AttendanceQrScannerScreenState extends State<AttendanceQrScannerScreen> {
       if (mounted) {
         setState(() {
           _isProcessing = false;
-          _statusText = 'Arahkan kamera ke QR Code di layar Smart TV';
+          _statusText = 'Arahkan kamera ke QR Code absensi guru';
         });
       }
     }
@@ -246,7 +252,10 @@ class _AttendanceQrScannerScreenState extends State<AttendanceQrScannerScreen> {
     Navigator.pushReplacementNamed(
       context,
       AppRoutes.classDetail,
-      arguments: _scannedBioClass,
+      arguments: const ClassDetailRouteArgs(
+        classItem: _scannedBioClass,
+        initialTabIndex: 3, // Tab Absen
+      ),
     );
   }
 
@@ -458,116 +467,134 @@ class _AttendanceQrScannerScreenState extends State<AttendanceQrScannerScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF09090B),
-      body: SafeArea(
-        child: Column(
-          children: <Widget>[
-            // Top Bar Kamera
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Row(
-                children: <Widget>[
-                  IconButton.filled(
-                    onPressed: () => Navigator.pop(context),
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.12),
-                      foregroundColor: Colors.white,
-                    ),
-                    icon: const Icon(Icons.close_rounded, size: 22),
-                    tooltip: 'Tutup Kamera',
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
+      body: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          // Kamera Live Full-Screen Edge-to-Edge
+          Positioned.fill(
+            child: MobileScanner(
+              controller: _scannerController,
+              fit: BoxFit.cover,
+              onDetect: _onDetect,
+              errorBuilder: (
+                BuildContext context,
+                MobileScannerException error,
+              ) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
+                        const Icon(
+                          Icons.videocam_off_rounded,
+                          size: 48,
+                          color: Colors.white54,
+                        ),
+                        const SizedBox(height: 12),
                         Text(
-                          'Scan QR Absensi',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                          error.errorDetails?.message ??
+                              'Kamera tidak dapat diakses. Pastikan izin kamera diaktifkan.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Colors.white70,
                           ),
                         ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Arahkan kamera ke layar Smart TV kelas',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFFA1A1AA),
-                          ),
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: Geolocator.openAppSettings,
+                          child: const Text('Buka Pengaturan Izin'),
                         ),
                       ],
                     ),
                   ),
-                  IconButton.filled(
-                    onPressed: _toggleFlash,
-                    style: IconButton.styleFrom(
-                      backgroundColor: _flashEnabled
-                          ? AppColors.primary
-                          : Colors.white.withValues(alpha: 0.12),
-                      foregroundColor: Colors.white,
-                    ),
-                    icon: Icon(
-                      _flashEnabled
-                          ? Icons.flash_on_rounded
-                          : Icons.flash_off_rounded,
-                      size: 20,
-                    ),
-                    tooltip: 'Lampu Flash',
-                  ),
-                ],
-              ),
+                );
+              },
             ),
+          ),
 
-            // Area Kamera Live + Frame Scanner
-            Expanded(
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Positioned.fill(
-                    child: ClipRect(
-                      child: MobileScanner(
-                        controller: _scannerController,
-                        onDetect: _onDetect,
-                        errorBuilder: (
-                          BuildContext context,
-                          MobileScannerException error,
-                        ) {
-                          return Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  const Icon(
-                                    Icons.videocam_off_rounded,
-                                    size: 48,
-                                    color: Colors.white54,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    error.errorDetails?.message ??
-                                        'Kamera tidak dapat diakses. Pastikan izin kamera diaktifkan.',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: Colors.white70,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  TextButton(
-                                    onPressed: Geolocator.openAppSettings,
-                                    child: const Text('Buka Pengaturan Izin'),
-                                  ),
-                                ],
+          // Overlay Top Bar + Frame Scanner + Bottom Panel
+          Column(
+            children: <Widget>[
+              // Top Bar Kamera dengan gradient tipis agar teks selalu terbaca
+              Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[
+                      Colors.black.withValues(alpha: 0.65),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    child: Row(
+                      children: <Widget>[
+                        IconButton.filled(
+                          onPressed: () => Navigator.pop(context),
+                          style: IconButton.styleFrom(
+                            backgroundColor:
+                                Colors.black.withValues(alpha: 0.42),
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.close_rounded, size: 22),
+                          tooltip: 'Tutup Kamera',
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                'Scan QR Absensi',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Arahkan kamera ke layar Smart TV kelas',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFFE4E4E7),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton.filled(
+                          onPressed: _toggleFlash,
+                          style: IconButton.styleFrom(
+                            backgroundColor: _flashEnabled
+                                ? AppColors.primary
+                                : Colors.black.withValues(alpha: 0.42),
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: Icon(
+                            _flashEnabled
+                                ? Icons.flash_on_rounded
+                                : Icons.flash_off_rounded,
+                            size: 20,
+                          ),
+                          tooltip: 'Lampu Flash',
+                        ),
+                      ],
                     ),
                   ),
-                  Column(
+                ),
+              ),
+
+              // Frame Scanner di tengah area kamera
+              Expanded(
+                child: Center(
+                  child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: <Widget>[
                       SizedBox(
@@ -633,89 +660,95 @@ class _AttendanceQrScannerScreenState extends State<AttendanceQrScannerScreen> {
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
-
-            // Bottom Panel
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-              decoration: BoxDecoration(
-                color: sheetBg,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(24),
                 ),
-                border: Border(top: BorderSide(color: borderColor)),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (!isAuth) ...<Widget>[
-                    Text(
-                      'Uji Simulasi Scan (Mode Preview)',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: mutedColor,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
+
+              // Bottom Panel
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: sheetBg,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
+                  border: Border(top: BorderSide(color: borderColor)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        Expanded(
-                          child: _buildSimButton(
-                            label: 'QR Valid',
-                            icon: Icons.check_circle_outline_rounded,
-                            color: AppColors.primary,
-                            isDark: isDark,
-                            onTap: _handlePreviewValidScan,
+                        if (!isAuth) ...<Widget>[
+                          Text(
+                            'Uji Simulasi Scan (Mode Preview)',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: mutedColor,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildSimButton(
-                            label: 'Luar Lokasi',
-                            icon: Icons.location_off_outlined,
-                            color: AppColors.danger,
-                            isDark: isDark,
-                            onTap: _showOutOfRangeDialog,
+                          const SizedBox(height: 10),
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: _buildSimButton(
+                                  label: 'QR Valid',
+                                  icon: Icons.check_circle_outline_rounded,
+                                  color: AppColors.primary,
+                                  isDark: isDark,
+                                  onTap: _handlePreviewValidScan,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _buildSimButton(
+                                  label: 'Luar Lokasi',
+                                  icon: Icons.location_off_outlined,
+                                  color: AppColors.danger,
+                                  isDark: isDark,
+                                  onTap: _showOutOfRangeDialog,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _buildSimButton(
+                                  label: 'QR Nonaktif',
+                                  icon: Icons.error_outline_rounded,
+                                  color: titleColor,
+                                  isDark: isDark,
+                                  onTap: _showClassNotFoundDialog,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildSimButton(
-                            label: 'QR Nonaktif',
-                            icon: Icons.error_outline_rounded,
-                            color: titleColor,
-                            isDark: isDark,
-                            onTap: _showClassNotFoundDialog,
+                          const SizedBox(height: 12),
+                        ] else ...<Widget>[
+                          AppButton(
+                            label: 'Masukkan Kode QR Manual',
+                            icon: Icons.keyboard_outlined,
+                            onPressed:
+                                _isProcessing ? null : _openManualTokenDialog,
                           ),
+                          const SizedBox(height: 10),
+                        ],
+                        AppButton(
+                          label: 'Lihat Riwayat & Ajukan Izin',
+                          icon: Icons.history_rounded,
+                          isOutlined: true,
+                          onPressed: () => Navigator.pop(context),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                  ] else ...<Widget>[
-                    AppButton(
-                      label: 'Masukkan Kode QR Manual',
-                      icon: Icons.keyboard_outlined,
-                      onPressed: _isProcessing ? null : _openManualTokenDialog,
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  AppButton(
-                    label: 'Lihat Riwayat & Ajukan Izin',
-                    icon: Icons.history_rounded,
-                    isOutlined: true,
-                    onPressed: () => Navigator.pop(context),
                   ),
-                ],
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
