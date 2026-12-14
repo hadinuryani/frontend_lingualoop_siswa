@@ -9,18 +9,53 @@ class AppSessionStore extends ChangeNotifier {
   static final AppSessionStore instance = AppSessionStore._();
 
   UserModel? _user;
-  int _unreadNotificationsCount = 3;
+  String? _avatarOverride;
+  int _unreadNotificationsCount = 0;
+  Duration _serverOffset = Duration.zero;
+  String _academicYear = '';
+  String _semester = '';
+  ThemeMode _themeMode = ThemeMode.system;
+  Future<void> Function(bool currentlyDark, Offset? origin)? _themeRevealHandler;
 
   UserModel? get user => _user;
+  ThemeMode get themeMode => _themeMode;
   String get displayName =>
       (_user?.fullName.trim().isNotEmpty ?? false)
           ? _user!.fullName
           : 'Siswa LinguaLoop';
+  String get academicYear => _academicYear;
+  String get semester => _semester;
+  DateTime get serverNow => DateTime.now().add(_serverOffset);
+  String? get avatarUrl {
+    final String? raw = _avatarOverride ?? _user?.avatarUrl;
+    if (raw == null || raw.trim().isEmpty) return null;
+    return raw.trim();
+  }
+
   int get unreadNotificationsCount => _unreadNotificationsCount;
   bool get hasUnreadNotifications => _unreadNotificationsCount > 0;
 
   void setUser(UserModel? user) {
     _user = user;
+    _avatarOverride = null;
+    notifyListeners();
+  }
+
+  void updateAvatarUrl(String? url) {
+    final String? cleaned =
+        (url != null && url.trim().isNotEmpty) ? url.trim() : null;
+    _avatarOverride = cleaned;
+    if (_user != null) {
+      _user = UserModel(
+        id: _user!.id,
+        email: _user!.email,
+        username: _user!.username,
+        fullName: _user!.fullName,
+        role: _user!.role,
+        avatarUrl: cleaned,
+        isActive: _user!.isActive,
+      );
+    }
     notifyListeners();
   }
 
@@ -51,8 +86,62 @@ class AppSessionStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void syncServerTime(String? rawIso) {
+    final String trimmed = (rawIso ?? '').trim();
+    if (trimmed.isEmpty) return;
+    final DateTime? parsed = DateTime.tryParse(trimmed);
+    if (parsed == null) return;
+    _serverOffset = parsed.toLocal().difference(DateTime.now());
+  }
+
+  void updateAcademicContext({String? academicYear, String? semester}) {
+    bool changed = false;
+    if (academicYear != null && academicYear.trim().isNotEmpty) {
+      if (_academicYear != academicYear.trim()) {
+        _academicYear = academicYear.trim();
+        changed = true;
+      }
+    }
+    if (semester != null && semester.trim().isNotEmpty) {
+      if (_semester != semester.trim()) {
+        _semester = semester.trim();
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  void setThemeMode(ThemeMode mode) {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    notifyListeners();
+  }
+
+  void registerThemeRevealHandler(
+    Future<void> Function(bool currentlyDark, Offset? origin)? handler,
+  ) {
+    _themeRevealHandler = handler;
+  }
+
+  Future<void> toggleDarkModeWithReveal(
+    bool currentlyDark, {
+    Offset? origin,
+  }) async {
+    if (_themeRevealHandler != null) {
+      await _themeRevealHandler!(currentlyDark, origin);
+    } else {
+      toggleDarkMode(currentlyDark);
+    }
+  }
+
+  void toggleDarkMode(bool currentlyDark) {
+    _themeMode = currentlyDark ? ThemeMode.light : ThemeMode.dark;
+    notifyListeners();
+  }
+
   void reset() {
     _user = null;
+    _avatarOverride = null;
     _unreadNotificationsCount = 0;
     notifyListeners();
   }
