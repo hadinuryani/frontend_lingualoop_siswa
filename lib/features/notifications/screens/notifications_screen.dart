@@ -2,13 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/state/app_session_store.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive.dart';
 import '../../../routes/app_routes.dart';
-import '../../../services/local_notification_service.dart';
 import '../../../services/notification_service.dart';
 import '../../../widgets/app_card.dart';
 import '../../../widgets/app_error_banner.dart';
 import '../../classes/models/class_models.dart';
-import '../widgets/deadline_reminder_banner.dart';
 
 enum _NotifType { task, announcement, grade, attendance }
 
@@ -55,7 +54,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   String _selectedFilter = 'Semua';
   bool _isLoading = false;
   String? _errorMessage;
-  LocalNotificationStatus? _reminderStatus;
 
   late final List<_NotificationItem> _items = <_NotificationItem>[
     _NotificationItem(
@@ -129,45 +127,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   void initState() {
     super.initState();
-    _refreshReminderStatus();
     if (ApiClient.instance.isAuthenticated) {
       _items.clear();
       _loadNotifications();
     }
-  }
-
-  Future<void> _refreshReminderStatus() async {
-    final LocalNotificationStatus status =
-        await LocalNotificationService.instance.getStatus();
-    if (!mounted) return;
-    setState(() => _reminderStatus = status);
-  }
-
-  Future<void> _requestOsPermission() async {
-    await LocalNotificationService.instance.requestNotificationPermission();
-    await _refreshReminderStatus();
-  }
-
-  Future<void> _requestExactAlarmPermission() async {
-    await LocalNotificationService.instance.requestExactAlarmPermission();
-    await _refreshReminderStatus();
-  }
-
-  Future<void> _triggerTestDeadlineBanner() async {
-    final bool ok = await LocalNotificationService.instance
-        .showTestDeadlineNotification(delaySeconds: 5);
-    await _refreshReminderStatus();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? 'Notifikasi H-1 jam dijadwalkan dalam 5 detik. Lock layar atau kembali ke beranda untuk melihat banner & lock screen.'
-              : 'Izin notifikasi belum aktif di perangkat ini.',
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
   }
 
   Future<void> _loadNotifications() async {
@@ -280,16 +243,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     Object? arguments;
     if (route == AppRoutes.assignmentQuiz) {
       arguments = ClassAssignmentItem(
-        id: (item.targetId != null && item.targetId!.isNotEmpty)
-            ? item.targetId!
-            : 'asg-1',
+        id: item.targetId ?? '',
         title: item.title,
         typeLabel: item.categoryLabel.isNotEmpty ? item.categoryLabel : 'TUGAS',
-        questionTypeLabel: 'Pilihan Ganda',
+        questionTypeLabel: 'Tugas Kelas',
         status: 'active',
         deadlineText: item.timeLabel,
-        durationMinutes: 30,
-        totalQuestions: 10,
+        durationMinutes: 0,
+        totalQuestions: 0,
       );
     } else if (route == AppRoutes.classDetail) {
       final String classTargetId = item.targetId ?? '';
@@ -298,11 +259,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         classId: classTargetId,
         subjectName: item.subjectName.isNotEmpty ? item.subjectName : item.title,
         subjectCode: '',
-        teacherName: 'Guru Mapel',
-        major: 'Kelas Aktif',
+        teacherName: '',
+        major: '',
         scheduleDay: '-',
         scheduleTime: '-',
-        room: 'Ruang Kelas',
+        room: '-',
         accentColor: AppColors.primaryStrong,
         icon: Icons.menu_book_rounded,
       );
@@ -398,7 +359,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         onRefresh: _loadNotifications,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          padding: AppResponsive.centeredPagePadding(
+            context,
+            maxWidth: 760,
+            bottom: 32,
+          ),
           children: <Widget>[
             if (_isLoading) ...<Widget>[
               const LinearProgressIndicator(
@@ -414,13 +379,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            DeadlineReminderBanner(
-              status: _reminderStatus,
-              onTestTap: _triggerTestDeadlineBanner,
-              onPermissionTap: _requestOsPermission,
-              onExactAlarmTap: _requestExactAlarmPermission,
-            ),
-            const SizedBox(height: 14),
           // Filter bar bersih
           SizedBox(
             height: 38,
