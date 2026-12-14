@@ -78,7 +78,7 @@ class LocalNotificationService {
 
     try {
       const AndroidInitializationSettings androidSettings =
-          AndroidInitializationSettings('@mipmap/ic_launcher');
+          AndroidInitializationSettings('ic_stat_lingualoop');
       const DarwinInitializationSettings darwinSettings =
           DarwinInitializationSettings(
         requestAlertPermission: true,
@@ -302,9 +302,11 @@ class LocalNotificationService {
       if (!status.notificationsEnabled) return false;
     }
 
+    const String sampleSubject = 'Pemrograman Web';
     const String sampleTitle = 'Kuis Pemahaman Konsep Bab 1';
+    final String notifTitle = _buildDeadlineHeading(sampleSubject);
     const String sampleBody =
-        '[Pemrograman Web] $sampleTitle akan berakhir 1 jam lagi. Segera selesaikan sebelum batas pengumpulan ditutup.';
+        '$sampleTitle akan berakhir 1 jam lagi. Segera selesaikan sebelum batas pengumpulan ditutup.';
     final String payload = jsonEncode(<String, String>{
       'route': AppRoutes.assignmentQuiz,
       'id': 'asg-quiz-1',
@@ -314,6 +316,7 @@ class LocalNotificationService {
     });
 
     final NotificationDetails details = _buildNotificationDetails(
+      title: notifTitle,
       bigBody: sampleBody,
     );
 
@@ -321,7 +324,7 @@ class LocalNotificationService {
       if (delaySeconds <= 0) {
         await _plugin.show(
           id: testNotificationId,
-          title: 'Pengingat Deadline H-1 Jam',
+          title: notifTitle,
           body: sampleBody,
           notificationDetails: details,
           payload: payload,
@@ -333,7 +336,7 @@ class LocalNotificationService {
         final AndroidScheduleMode mode = await _resolveScheduleMode();
         await _plugin.zonedSchedule(
           id: testNotificationId,
-          title: 'Pengingat Deadline H-1 Jam',
+          title: notifTitle,
           body: sampleBody,
           scheduledDate: triggerAt,
           notificationDetails: details,
@@ -376,10 +379,8 @@ class LocalNotificationService {
     }
 
     final DateTime triggerUtc = deadlineUtc.subtract(const Duration(hours: 1));
-    final String subjectPrefix =
-        task.subjectName.isEmpty ? '' : '[${task.subjectName}] ';
     final String body =
-        '$subjectPrefix${task.title} berakhir ${task.deadlineText}. Segera kumpulkan sebelum waktu habis.';
+        '${task.title} berakhir ${task.deadlineText}. Segera kumpulkan sebelum waktu habis.';
     final String payload = jsonEncode(<String, String>{
       'route': AppRoutes.assignmentQuiz,
       'id': task.id,
@@ -387,15 +388,20 @@ class LocalNotificationService {
       'typeLabel': task.typeLabel,
       'deadlineText': task.deadlineText,
     });
-    final NotificationDetails details = _buildNotificationDetails(bigBody: body);
+    final bool isNear = !triggerUtc.isAfter(nowUtc);
+    final String notifTitle = _buildDeadlineHeading(task.subjectName);
+    final NotificationDetails details = _buildNotificationDetails(
+      title: notifTitle,
+      bigBody: body,
+    );
 
     await _guardPlugin<void>(() async {
-      if (triggerUtc.isAfter(nowUtc)) {
+      if (!isNear) {
         final tz.TZDateTime tzTrigger = tz.TZDateTime.from(triggerUtc, tz.local);
         final AndroidScheduleMode mode = await _resolveScheduleMode();
         await _plugin.zonedSchedule(
           id: notifId,
-          title: 'Pengingat Deadline H-1 Jam',
+          title: notifTitle,
           body: body,
           scheduledDate: tzTrigger,
           notificationDetails: details,
@@ -408,7 +414,7 @@ class LocalNotificationService {
         if (_shownNearDeadlineIds.add(notifId)) {
           await _plugin.show(
             id: notifId,
-            title: 'Deadline Kurang dari 1 Jam',
+            title: notifTitle,
             body: body,
             notificationDetails: details,
             payload: payload,
@@ -431,12 +437,25 @@ class LocalNotificationService {
     }, AndroidScheduleMode.inexactAllowWhileIdle);
   }
 
-  NotificationDetails _buildNotificationDetails({required String bigBody}) {
+  static String _buildDeadlineHeading(String subjectName) {
+    final String trimmed = subjectName.trim();
+    if (trimmed.isEmpty) return 'Tugas H-1';
+    return 'Tugas $trimmed H-1';
+  }
+
+  NotificationDetails _buildNotificationDetails({
+    required String bigBody,
+    String? title,
+  }) {
     final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       deadlineChannelId,
       deadlineChannelName,
       channelDescription: deadlineChannelDescription,
+      icon: 'ic_stat_lingualoop',
+      color: const Color(0xFF3EAFB5),
+      subText: 'LinguaLoop Siswa',
+      category: AndroidNotificationCategory.reminder,
       importance: Importance.max,
       priority: Priority.max,
       visibility: NotificationVisibility.public,
@@ -445,7 +464,11 @@ class LocalNotificationService {
       enableVibration: true,
       autoCancel: true,
       channelShowBadge: true,
-      styleInformation: BigTextStyleInformation(bigBody),
+      styleInformation: BigTextStyleInformation(
+        bigBody,
+        contentTitle: title,
+        summaryText: 'LinguaLoop Siswa',
+      ),
     );
 
     const DarwinNotificationDetails darwinDetails = DarwinNotificationDetails(
@@ -530,14 +553,14 @@ class LocalNotificationService {
       navigator.pushNamed(
         AppRoutes.assignmentQuiz,
         arguments: ClassAssignmentItem(
-          id: decoded['id']?.toString() ?? 'asg-1',
+          id: decoded['id']?.toString() ?? '',
           title: decoded['title']?.toString() ?? 'Tugas Kelas',
           typeLabel: typeLabel,
           questionTypeLabel: questionType,
           status: 'active',
           deadlineText: decoded['deadlineText']?.toString() ?? '-',
-          durationMinutes: 30,
-          totalQuestions: 10,
+          durationMinutes: 0,
+          totalQuestions: 0,
         ),
       );
     } catch (_) {

@@ -38,11 +38,11 @@ class AuthService {
       );
     }
 
-    _client.setSession(token: token, user: user);
+    await _client.setSession(token: token, user: user);
     return user;
   }
 
-  void logout() {
-    _client.clearSession();
+  Future<void> logout() async {
+    await _client.clearSession();
   }
 }

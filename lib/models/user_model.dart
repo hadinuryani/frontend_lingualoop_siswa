@@ -29,4 +29,16 @@ class UserModel {
       isActive: json['is_active'] is bool ? json['is_active'] as bool : true,
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'email': email,
+      'username': username,
+      'full_name': fullName,
+      'role': role,
+      if (avatarUrl != null) 'avatar_url': avatarUrl,
+      'is_active': isActive,
+    };
+  }
 }

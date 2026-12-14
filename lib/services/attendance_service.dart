@@ -26,18 +26,32 @@ class ScanQrResultData {
   final String sessionId;
   final String classId;
   final String subjectId;
+  final String subjectClassId;
   final String subjectName;
+  final String teacherName;
+  final String room;
+  final String scheduleDay;
+  final String scheduleTime;
   final int meetingNumber;
   final String meetingTitle;
+  final String status;
+  final String scannedAt;
   final double? distanceMeters;
 
   const ScanQrResultData({
     required this.sessionId,
     required this.classId,
     required this.subjectId,
+    this.subjectClassId = '',
     required this.subjectName,
+    this.teacherName = '',
+    this.room = '',
+    this.scheduleDay = '',
+    this.scheduleTime = '',
     required this.meetingNumber,
     required this.meetingTitle,
+    this.status = 'H',
+    this.scannedAt = '',
     this.distanceMeters,
   });
 }
@@ -68,9 +82,16 @@ class AttendanceService {
       sessionId: JsonHelpers.str(data['sessionId']),
       classId: JsonHelpers.str(data['classId']),
       subjectId: JsonHelpers.str(data['subjectId']),
+      subjectClassId: JsonHelpers.str(data['subjectClassId']),
       subjectName: JsonHelpers.str(data['subjectName']),
+      teacherName: JsonHelpers.str(data['teacherName']),
+      room: JsonHelpers.str(data['room']),
+      scheduleDay: JsonHelpers.str(data['scheduleDay']),
+      scheduleTime: JsonHelpers.str(data['scheduleTime']),
       meetingNumber: JsonHelpers.integer(data['meetingNumber']),
       meetingTitle: JsonHelpers.str(data['meetingTitle']),
+      status: JsonHelpers.str(data['status'], fallback: 'H'),
+      scannedAt: JsonHelpers.str(data['scannedAt']),
       distanceMeters: JsonHelpers.nullableDecimal(data['distanceMeters']),
     );
   }
@@ -83,6 +104,7 @@ class AttendanceService {
 
     final List<AttendanceRecordItem> records =
         JsonHelpers.asList(data['records']).map((Map<String, dynamic> m) {
+      final String rawNote = JsonHelpers.str(m['note']);
       return AttendanceRecordItem(
         id: JsonHelpers.str(m['sessionId']),
         subjectName: JsonHelpers.str(m['subjectName']),
@@ -91,6 +113,7 @@ class AttendanceService {
         dateText: JsonHelpers.str(m['dateText'], fallback: '-'),
         timeText: JsonHelpers.str(m['timeText'], fallback: '-'),
         status: JsonHelpers.str(m['status'], fallback: 'A'),
+        note: rawNote.isEmpty ? null : rawNote,
       );
     }).toList();
 
@@ -99,7 +122,8 @@ class AttendanceService {
             .map((Map<String, dynamic> m) {
       return AttendanceLeaveItem(
         id: JsonHelpers.str(m['id']),
-        subjectName: 'Semua Mapel Kelas',
+        subjectName:
+            JsonHelpers.str(m['subjectName'], fallback: 'Izin Kelas'),
         type: JsonHelpers.str(m['leaveType'], fallback: 'I'),
         dateText: JsonHelpers.str(m['dateRangeText']),
         reason: JsonHelpers.str(m['reason']),
@@ -159,7 +183,7 @@ class AttendanceService {
     final Map<String, dynamic> m = JsonHelpers.asMap(res['data']);
     return AttendanceLeaveItem(
       id: JsonHelpers.str(m['id']),
-      subjectName: 'Semua Mapel Kelas',
+      subjectName: JsonHelpers.str(m['subjectName'], fallback: 'Izin Kelas'),
       type: JsonHelpers.str(m['leaveType'], fallback: leaveType),
       dateText: JsonHelpers.str(m['dateRangeText'], fallback: startDate),
       reason: JsonHelpers.str(m['reason'], fallback: reason),

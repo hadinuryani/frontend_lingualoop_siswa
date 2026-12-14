@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../core/constants/api_constants.dart';
 import '../core/network/api_client.dart';
+import '../core/state/app_session_store.dart';
 import '../core/theme/app_colors.dart';
 import '../core/utils/json_helpers.dart';
 import '../features/classes/models/class_models.dart';
@@ -13,6 +14,9 @@ import '../features/schedule/models/schedule_models.dart';
 class StudentDashboardData {
   final String studentName;
   final String className;
+  final String academicYear;
+  final String semester;
+  final DateTime? serverTime;
   final int totalSubjects;
   final int pendingTasks;
   final int attendanceRate;
@@ -23,6 +27,9 @@ class StudentDashboardData {
   const StudentDashboardData({
     required this.studentName,
     required this.className,
+    this.academicYear = '',
+    this.semester = '',
+    this.serverTime,
     required this.totalSubjects,
     required this.pendingTasks,
     required this.attendanceRate,
@@ -35,11 +42,17 @@ class StudentDashboardData {
 class StudentScheduleData {
   final String className;
   final String academicYear;
+  final String semester;
+  final String todayDay;
+  final DateTime? serverTime;
   final Map<String, List<ScheduleSlot>> weeklySchedule;
 
   const StudentScheduleData({
     required this.className,
     required this.academicYear,
+    this.semester = '',
+    this.todayDay = '',
+    this.serverTime,
     required this.weeklySchedule,
   });
 }
@@ -142,8 +155,14 @@ class StudentProfileData {
   final String nis;
   final String username;
   final String email;
+  final String gender;
+  final String birthPlace;
+  final String birthDate;
   final String className;
   final String majorName;
+  final String academicYear;
+  final String semester;
+  final String homeroomTeacher;
   final String phone;
   final String addressRegion;
   final String addressDetail;
@@ -155,12 +174,44 @@ class StudentProfileData {
     required this.nis,
     required this.username,
     required this.email,
+    this.gender = '',
+    this.birthPlace = '',
+    this.birthDate = '',
     required this.className,
     required this.majorName,
+    this.academicYear = '',
+    this.semester = '',
+    this.homeroomTeacher = '',
     required this.phone,
     required this.addressRegion,
     required this.addressDetail,
     this.photo,
+  });
+}
+
+class StudentSubmissionReview {
+  final String id;
+  final String status;
+  final String submittedFileUrl;
+  final String submittedFileName;
+  final double? totalScore;
+  final int maxScore;
+  final String teacherNotes;
+  final Map<String, String> selectedOptions;
+  final Map<String, String> essayAnswers;
+  final Map<String, String> questionFeedbacks;
+
+  const StudentSubmissionReview({
+    required this.id,
+    this.status = 'SUBMITTED',
+    this.submittedFileUrl = '',
+    this.submittedFileName = '',
+    this.totalScore,
+    this.maxScore = 100,
+    this.teacherNotes = '',
+    this.selectedOptions = const <String, String>{},
+    this.essayAnswers = const <String, String>{},
+    this.questionFeedbacks = const <String, String>{},
   });
 }
 
@@ -188,14 +239,27 @@ class StudentPortalService {
       );
     }).toList();
 
+    final String rawServerTime = JsonHelpers.str(data['serverTime']);
+    final String academicYear = JsonHelpers.str(data['academicYear']);
+    final String semester = JsonHelpers.str(data['semester']);
+    AppSessionStore.instance.syncServerTime(rawServerTime);
+    AppSessionStore.instance.updateAcademicContext(
+      academicYear: academicYear,
+      semester: semester,
+    );
+
     final List<HomeTaskItem> tasks =
         JsonHelpers.asList(data['upcomingTasks']).map((Map<String, dynamic> m) {
       final String rawDeadlineAt = JsonHelpers.str(m['deadlineAt']);
       return HomeTaskItem(
         id: JsonHelpers.str(m['id']),
+        classId: JsonHelpers.str(m['classId']),
+        subjectId: JsonHelpers.str(m['subjectId']),
         title: JsonHelpers.str(m['title']),
         subject: JsonHelpers.str(m['subject']),
         typeLabel: JsonHelpers.str(m['typeLabel']),
+        submissionType: JsonHelpers.str(m['submissionType'], fallback: 'FILE'),
+        questionsCount: JsonHelpers.integer(m['questionsCount']),
         deadlineText: JsonHelpers.str(m['deadlineText']),
         deadlineAt: rawDeadlineAt.isEmpty
             ? null
@@ -209,6 +273,9 @@ class StudentPortalService {
             .map((Map<String, dynamic> m) {
       return HomeAnnouncementItem(
         id: JsonHelpers.str(m['id']),
+        classId: JsonHelpers.str(m['classId']),
+        subjectId: JsonHelpers.str(m['subjectId']),
+        subjectClassId: JsonHelpers.str(m['subjectClassId']),
         teacherName: JsonHelpers.str(m['teacherName']),
         subjectName: JsonHelpers.str(m['subjectName']),
         dateLabel: JsonHelpers.str(m['dateLabel']),
@@ -219,9 +286,14 @@ class StudentPortalService {
     return StudentDashboardData(
       studentName: JsonHelpers.str(
         data['studentName'],
-        fallback: 'Siswa LinguaLoop',
+        fallback: 'Siswa',
       ),
       className: JsonHelpers.str(data['className'], fallback: '-'),
+      academicYear: academicYear,
+      semester: semester,
+      serverTime: rawServerTime.isEmpty
+          ? null
+          : DateTime.tryParse(rawServerTime)?.toLocal(),
       totalSubjects: JsonHelpers.integer(stats['totalSubjects']),
       pendingTasks: JsonHelpers.integer(stats['pendingTasks']),
       attendanceRate:
@@ -238,6 +310,15 @@ class StudentPortalService {
     final Map<String, dynamic> data = JsonHelpers.asMap(res['data']);
     final Map<String, dynamic> rawWeekly =
         JsonHelpers.asMap(data['weeklySchedule']);
+
+    final String rawServerTime = JsonHelpers.str(data['serverTime']);
+    final String academicYear = JsonHelpers.str(data['academicYear'], fallback: '-');
+    final String semester = JsonHelpers.str(data['semester']);
+    AppSessionStore.instance.syncServerTime(rawServerTime);
+    AppSessionStore.instance.updateAcademicContext(
+      academicYear: academicYear,
+      semester: semester,
+    );
 
     final Map<String, List<ScheduleSlot>> weekly =
         <String, List<ScheduleSlot>>{};
@@ -256,8 +337,12 @@ class StudentPortalService {
 
     return StudentScheduleData(
       className: JsonHelpers.str(data['className'], fallback: '-'),
-      academicYear:
-          JsonHelpers.str(data['academicYear'], fallback: '2026/2027'),
+      academicYear: academicYear,
+      semester: semester,
+      todayDay: JsonHelpers.str(data['todayDay']),
+      serverTime: rawServerTime.isEmpty
+          ? null
+          : DateTime.tryParse(rawServerTime)?.toLocal(),
       weeklySchedule: weekly,
     );
   }
@@ -266,32 +351,53 @@ class StudentPortalService {
     final Map<String, dynamic> res =
         await _client.get(ApiConstants.studentClasses);
     final Map<String, dynamic> data = JsonHelpers.asMap(res['data']);
+    final String majorName = JsonHelpers.str(data['majorName'], fallback: 'Umum');
     final List<StudentClassItem> items =
         JsonHelpers.asList(data['items']).asMap().entries.map((entry) {
       final int idx = entry.key;
       final Map<String, dynamic> m = entry.value;
-      return StudentClassItem(
-        id: JsonHelpers.str(m['id']),
-        classId: JsonHelpers.str(m['classId']),
-        subjectId: JsonHelpers.str(m['subjectId']),
-        subjectName: JsonHelpers.str(m['subjectName']),
-        subjectCode: JsonHelpers.str(m['code']),
-        teacherName: JsonHelpers.str(m['teacherName']),
-        major: JsonHelpers.str(data['majorName'], fallback: 'Umum'),
-        scheduleDay: JsonHelpers.str(m['scheduleDay'], fallback: '-'),
-        scheduleTime:
-            JsonHelpers.str(m['scheduleTime'], fallback: 'Sesuai Jadwal'),
-        room: JsonHelpers.str(m['room'], fallback: 'Ruang Kelas'),
-        pendingTasksCount: JsonHelpers.integer(m['activeTasksCount']),
-        accentColor: AppColors.primaryStrong,
-        icon: _subjectIcon(idx, JsonHelpers.str(m['subjectName'])),
-      );
+      return _mapSubjectClass(m, idx: idx, majorName: majorName);
     }).toList();
 
     return StudentClassesData(
       className: JsonHelpers.str(data['className'], fallback: '-'),
-      majorName: JsonHelpers.str(data['majorName'], fallback: 'Umum'),
+      majorName: majorName,
       items: items,
+    );
+  }
+
+  Future<StudentClassItem> fetchClassDetail(String subjectClassId) async {
+    final Map<String, dynamic> res =
+        await _client.get(ApiConstants.studentClassDetail(subjectClassId));
+    final Map<String, dynamic> data = JsonHelpers.asMap(res['data']);
+    return _mapSubjectClass(data);
+  }
+
+  StudentClassItem _mapSubjectClass(
+    Map<String, dynamic> m, {
+    int idx = 0,
+    String majorName = 'Umum',
+  }) {
+    final String subjectName = JsonHelpers.str(m['subjectName']);
+    return StudentClassItem(
+      id: JsonHelpers.str(m['id']),
+      classId: JsonHelpers.str(m['classId']),
+      subjectId: JsonHelpers.str(m['subjectId']),
+      subjectName: subjectName,
+      subjectCode: JsonHelpers.str(m['code']),
+      teacherName: JsonHelpers.str(m['teacherName']),
+      teacherPhoto: JsonHelpers.str(m['teacherPhoto']),
+      teacherEmail: JsonHelpers.str(m['teacherEmail']),
+      teacherPhone: JsonHelpers.str(m['teacherPhone']),
+      teacherNip: JsonHelpers.str(m['teacherNip']),
+      homeroomTeacher: JsonHelpers.str(m['homeroomTeacher']),
+      major: JsonHelpers.str(m['majorName'], fallback: majorName),
+      scheduleDay: JsonHelpers.str(m['scheduleDay'], fallback: '-'),
+      scheduleTime: JsonHelpers.str(m['scheduleTime'], fallback: '-'),
+      room: JsonHelpers.str(m['room'], fallback: '-'),
+      pendingTasksCount: JsonHelpers.integer(m['activeTasksCount']),
+      accentColor: AppColors.primaryStrong,
+      icon: _subjectIcon(idx, subjectName),
     );
   }
 
@@ -440,19 +546,21 @@ class StudentPortalService {
         deadlineAt: rawDeadlineAt.isEmpty
             ? null
             : DateTime.tryParse(rawDeadlineAt),
-        durationMinutes: 30,
+        durationMinutes: JsonHelpers.integer(m['durationMinutes']),
         totalQuestions: JsonHelpers.integer(m['questionsCount']),
+        score: JsonHelpers.nullableDecimal(m['score'])?.round(),
       );
     }).toList();
   }
 
-  Future<List<ClassAssignmentQuestion>> fetchAssignmentQuestions(
+  Future<ClassAssignmentDetail> fetchAssignmentDetail(
     String assignmentId,
   ) async {
     final Map<String, dynamic> res =
         await _client.get(ApiConstants.assignmentDetail(assignmentId));
     final Map<String, dynamic> data = JsonHelpers.asMap(res['data']);
-    return JsonHelpers.asList(data['questions']).map((Map<String, dynamic> q) {
+    final List<ClassAssignmentQuestion> questions =
+        JsonHelpers.asList(data['questions']).map((Map<String, dynamic> q) {
       final List<ClassAssignmentOption> opts =
           JsonHelpers.asList(q['options']).map((Map<String, dynamic> o) {
         return ClassAssignmentOption(
@@ -464,10 +572,81 @@ class StudentPortalService {
         id: JsonHelpers.str(q['id']),
         type: JsonHelpers.str(q['type'], fallback: 'MULTIPLE_CHOICE'),
         text: JsonHelpers.str(q['text']),
+        imageUrl: JsonHelpers.str(q['image']),
         options: opts,
         points: JsonHelpers.integer(q['points'], fallback: 10),
       );
     }).toList();
+
+    return ClassAssignmentDetail(
+      id: JsonHelpers.str(data['id'], fallback: assignmentId),
+      title: JsonHelpers.str(data['title']),
+      description: JsonHelpers.str(data['description']),
+      submissionType: JsonHelpers.str(data['submissionType'], fallback: 'FILE'),
+      deadlineText: JsonHelpers.str(data['deadlineStr'], fallback: 'Tanpa Tenggat'),
+      attachmentUrl: JsonHelpers.str(data['attachmentUrl']),
+      attachmentName: JsonHelpers.str(data['attachmentName']),
+      maxScore: JsonHelpers.integer(data['maxScore'], fallback: 100),
+      passingScore: JsonHelpers.integer(data['passingScore'], fallback: 75),
+      questions: questions,
+    );
+  }
+
+  Future<List<ClassAssignmentQuestion>> fetchAssignmentQuestions(
+    String assignmentId,
+  ) async {
+    final ClassAssignmentDetail detail =
+        await fetchAssignmentDetail(assignmentId);
+    return detail.questions;
+  }
+
+  Future<StudentSubmissionReview?> fetchMyAssignmentSubmission(
+    String assignmentId, {
+    String? myStudentId,
+  }) async {
+    final Map<String, dynamic> res =
+        await _client.get(ApiConstants.assignmentSubmissions(assignmentId));
+    final List<Map<String, dynamic>> rows =
+        JsonHelpers.extractDataList(res['data']);
+    if (rows.isEmpty) return null;
+
+    Map<String, dynamic>? mine;
+    for (final Map<String, dynamic> r in rows) {
+      final String sid = JsonHelpers.str(r['studentId']);
+      if (myStudentId != null && myStudentId.isNotEmpty && sid == myStudentId) {
+        mine = r;
+        break;
+      }
+    }
+    mine ??= rows.first;
+
+    final Map<String, String> selected = <String, String>{};
+    final Map<String, String> essays = <String, String>{};
+    final Map<String, String> feedbacks = <String, String>{};
+
+    for (final Map<String, dynamic> a in JsonHelpers.asList(mine['answers'])) {
+      final String qid = JsonHelpers.str(a['questionId']);
+      if (qid.isEmpty) continue;
+      final String opt = JsonHelpers.str(a['selectedOption']);
+      final String txt = JsonHelpers.str(a['studentAnswerText']);
+      final String fb = JsonHelpers.str(a['teacherFeedback']);
+      if (opt.isNotEmpty) selected[qid] = opt;
+      if (txt.isNotEmpty) essays[qid] = txt;
+      if (fb.isNotEmpty) feedbacks[qid] = fb;
+    }
+
+    return StudentSubmissionReview(
+      id: JsonHelpers.str(mine['id']),
+      status: JsonHelpers.str(mine['status'], fallback: 'SUBMITTED'),
+      submittedFileUrl: JsonHelpers.str(mine['submittedFileUrl']),
+      submittedFileName: JsonHelpers.str(mine['submittedFileName']),
+      totalScore: JsonHelpers.nullableDecimal(mine['totalScore']),
+      maxScore: JsonHelpers.integer(mine['maxScore'], fallback: 100),
+      teacherNotes: JsonHelpers.str(mine['teacherNotes']),
+      selectedOptions: selected,
+      essayAnswers: essays,
+      questionFeedbacks: feedbacks,
+    );
   }
 
   Future<Map<String, String>> uploadFile({
@@ -482,7 +661,10 @@ class StudentPortalService {
     final Map<String, dynamic> data = JsonHelpers.asMap(res['data']);
     return <String, String>{
       'url': JsonHelpers.str(data['url']),
-      'name': JsonHelpers.str(data['originalName']),
+      'name': JsonHelpers.str(
+        data['original_name'],
+        fallback: JsonHelpers.str(data['originalName']),
+      ),
     };
   }
 
@@ -500,6 +682,146 @@ class StudentPortalService {
         'answers': answers,
       },
     );
+  }
+
+  Future<ClassMembersData> fetchClassMembers({
+    required String classId,
+    String? subjectClassId,
+    String? subjectId,
+    required String teacherName,
+    String? teacherPhoto,
+    String? teacherEmail,
+    String? teacherPhone,
+    String? teacherNip,
+    String? homeroomTeacher,
+    String? myStudentId,
+    String? myFullName,
+    String? myNis,
+    String? myPhoto,
+  }) async {
+    final String memberLookupId = (subjectClassId != null &&
+            subjectClassId.isNotEmpty)
+        ? subjectClassId
+        : (subjectId != null && subjectId.isNotEmpty ? subjectId : '');
+    if (memberLookupId.isNotEmpty) {
+      try {
+        final Map<String, dynamic> res = await _client.get(
+          ApiConstants.studentClassMembers(memberLookupId),
+        );
+        final Map<String, dynamic> data = JsonHelpers.asMap(res['data']);
+        final List<ClassMemberItem> apiTeachers =
+            JsonHelpers.asList(data['teachers']).map((Map<String, dynamic> t) {
+          return ClassMemberItem(
+            id: JsonHelpers.str(t['id']),
+            fullName: JsonHelpers.str(t['fullName'], fallback: 'Guru Pengampu'),
+            nip: JsonHelpers.str(t['nip']),
+            email: JsonHelpers.str(t['email']),
+            phone: JsonHelpers.str(t['phone']),
+            roleLabel: JsonHelpers.str(t['roleLabel'], fallback: 'Guru Pengampu'),
+            photo: t['photo']?.toString(),
+          );
+        }).toList();
+
+        final List<ClassMemberItem> apiStudents =
+            JsonHelpers.asList(data['students']).map((Map<String, dynamic> s) {
+          final String sid = JsonHelpers.str(s['id']);
+          return ClassMemberItem(
+            id: sid,
+            fullName: JsonHelpers.str(s['fullName'], fallback: 'Siswa'),
+            nis: JsonHelpers.str(s['nis']),
+            roleLabel: JsonHelpers.str(s['roleLabel'], fallback: 'Siswa'),
+            photo: s['photo']?.toString(),
+            isMe: s['isMe'] == true ||
+                (myStudentId != null &&
+                    myStudentId.isNotEmpty &&
+                    sid == myStudentId),
+          );
+        }).toList();
+
+        if (apiTeachers.isNotEmpty || apiStudents.isNotEmpty) {
+          return ClassMembersData(teachers: apiTeachers, students: apiStudents);
+        }
+      } catch (_) {
+        // Fallback jika backend belum menyediakan endpoint members.
+      }
+    }
+
+    final List<ClassMemberItem> teachers = <ClassMemberItem>[
+      ClassMemberItem(
+        id: 'teacher-main',
+        fullName: teacherName.isNotEmpty ? teacherName : 'Guru Pengampu',
+        nip: teacherNip ?? '',
+        email: teacherEmail ?? '',
+        phone: teacherPhone ?? '',
+        photo: teacherPhoto,
+        roleLabel: 'Guru Pengampu',
+      ),
+      if (homeroomTeacher != null &&
+          homeroomTeacher.trim().isNotEmpty &&
+          homeroomTeacher.trim() != '-' &&
+          homeroomTeacher.trim() != teacherName.trim())
+        ClassMemberItem(
+          id: 'teacher-homeroom',
+          fullName: homeroomTeacher.trim(),
+          roleLabel: 'Wali Kelas',
+        ),
+    ];
+
+    final List<ClassMemberItem> students = <ClassMemberItem>[];
+    try {
+      final Map<String, dynamic> res = await _client.get(
+        ApiConstants.classGradebook(classId, subjectId: subjectId),
+      );
+      final Map<String, dynamic> data = JsonHelpers.asMap(res['data']);
+      for (final Map<String, dynamic> s
+          in JsonHelpers.asList(data['students'])) {
+        final String sid = JsonHelpers.str(
+          s['studentId'],
+          fallback: JsonHelpers.str(s['id']),
+        );
+        final bool isMe = myStudentId != null &&
+            myStudentId.isNotEmpty &&
+            sid == myStudentId;
+        students.add(
+          ClassMemberItem(
+            id: sid,
+            fullName: JsonHelpers.str(
+              s['studentName'],
+              fallback: JsonHelpers.str(s['name'], fallback: 'Siswa'),
+            ),
+            nis: JsonHelpers.str(
+              s['nisn'],
+              fallback: JsonHelpers.str(s['nis']),
+            ),
+            photo: s['photo']?.toString(),
+            isMe: isMe,
+          ),
+        );
+      }
+    } catch (_) {
+      // Fallback ke siswa aktif jika gradebook belum tersedia.
+    }
+
+    if (myStudentId != null &&
+        myStudentId.isNotEmpty &&
+        !students.any((ClassMemberItem s) => s.id == myStudentId)) {
+      students.add(
+        ClassMemberItem(
+          id: myStudentId,
+          fullName: myFullName ?? 'Siswa',
+          nis: myNis ?? '',
+          photo: myPhoto,
+          isMe: true,
+        ),
+      );
+    }
+
+    students.sort(
+      (ClassMemberItem a, ClassMemberItem b) =>
+          a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase()),
+    );
+
+    return ClassMembersData(teachers: teachers, students: students);
   }
 
   Future<StudentGradesData> fetchGrades() async {
@@ -544,9 +866,8 @@ class StudentPortalService {
     }).toList();
 
     return StudentGradesData(
-      academicYear:
-          JsonHelpers.str(data['academicYear'], fallback: '2026/2027'),
-      semester: JsonHelpers.str(data['semester'], fallback: 'Ganjil'),
+      academicYear: JsonHelpers.str(data['academicYear'], fallback: '-'),
+      semester: JsonHelpers.str(data['semester'], fallback: '-'),
       kkm: JsonHelpers.integer(data['kkm'], fallback: 75),
       overallAverage: JsonHelpers.decimal(data['overallAverage']),
       predicate: JsonHelpers.str(data['predicate'], fallback: '-'),
@@ -636,14 +957,26 @@ class StudentPortalService {
   }
 
   StudentProfileData _mapProfile(Map<String, dynamic> data) {
+    final String academicYear = JsonHelpers.str(data['academic_year']);
+    final String semester = JsonHelpers.str(data['semester']);
+    AppSessionStore.instance.updateAcademicContext(
+      academicYear: academicYear,
+      semester: semester,
+    );
     return StudentProfileData(
       id: JsonHelpers.str(data['id']),
       fullName: JsonHelpers.str(data['full_name']),
       nis: JsonHelpers.str(data['nis']),
       username: JsonHelpers.str(data['username']),
       email: JsonHelpers.str(data['email']),
+      gender: JsonHelpers.str(data['gender']),
+      birthPlace: JsonHelpers.str(data['birth_place']),
+      birthDate: JsonHelpers.str(data['birth_date']),
       className: JsonHelpers.str(data['class_name'], fallback: '-'),
       majorName: JsonHelpers.str(data['major_name'], fallback: 'Umum'),
+      academicYear: academicYear,
+      semester: semester,
+      homeroomTeacher: JsonHelpers.str(data['homeroom_teacher']),
       phone: JsonHelpers.str(data['phone']),
       addressRegion: JsonHelpers.str(data['address_region']),
       addressDetail: JsonHelpers.str(data['address_detail']),
